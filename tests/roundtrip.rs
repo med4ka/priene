@@ -260,6 +260,37 @@ fn parallel_recovery_has_one_winner() {
 }
 
 #[test]
+fn project_recovery_must_never_create_a_personal_skill() {
+    let w = fixture();
+    let mut args = RESTORE.to_vec();
+    args[5] = "home";
+    args.push("--apply");
+    w.run(&args, 3);
+    assert!(!w.0.join("home/.agents").exists());
+}
+
+#[test]
+fn reserved_staging_names_are_not_valid_backup_destinations() {
+    let w = Workspace::isolated();
+    w.skill("repo");
+    fs::create_dir(w.0.join("private")).unwrap();
+    let args = [
+        "backup",
+        "--from",
+        "codex",
+        "--cwd",
+        "repo",
+        "--skill",
+        "repo/.agents/skills/review",
+        "--out",
+        "private/.priene-archive",
+        "--apply",
+    ];
+    w.run(&args, 3);
+    assert_eq!(fs::read_dir(w.0.join("private")).unwrap().count(), 0);
+}
+
+#[test]
 fn refuses_ambiguous_or_unsupported_invocations() {
     let w = fixture();
     w.run(&["restore", SAVED, "--apply"], 64);

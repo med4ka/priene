@@ -20,7 +20,11 @@ struct Archive {
 }
 
 fn staging(path: &Path) -> bool {
-    path.iter().any(|part| part.to_string_lossy().to_ascii_lowercase().starts_with(".priene-"))
+    path.iter().any(|part| {
+        part.to_string_lossy()
+            .to_ascii_lowercase()
+            .starts_with(".priene-")
+    })
 }
 
 fn read_inventory(dir: &Path) -> Check<(Inventory, Vec<u8>)> {
@@ -33,7 +37,9 @@ fn read_inventory(dir: &Path) -> Check<(Inventory, Vec<u8>)> {
         return Err("invalid_manifest");
     }
     let mut encoded = vec![0; meta.len() as usize];
-    manifest::open_checked(&path, &meta)?.read_exact(&mut encoded).map_err(io_error)?;
+    manifest::open_checked(&path, &meta)?
+        .read_exact(&mut encoded)
+        .map_err(io_error)?;
     let data: Inventory = serde_json::from_slice(&encoded).map_err(|_| "invalid_manifest")?;
     if data.schema_version != 1 {
         return Err("unsupported_version");
@@ -60,10 +66,19 @@ fn read_inventory(dir: &Path) -> Check<(Inventory, Vec<u8>)> {
 
 fn reserved(part: &str) -> bool {
     let lower = part.to_ascii_lowercase();
-    lower.starts_with(".priene-") || matches!(
-        lower.as_str(),
-        ".agents" | ".agent" | ".codex" | ".claude" | ".opencode" | ".github" | ".hermes" | ".gemini" | ".copilot"
-    )
+    lower.starts_with(".priene-")
+        || matches!(
+            lower.as_str(),
+            ".agents"
+                | ".agent"
+                | ".codex"
+                | ".claude"
+                | ".opencode"
+                | ".github"
+                | ".hermes"
+                | ".gemini"
+                | ".copilot"
+        )
 }
 
 impl Archive {
@@ -97,7 +112,12 @@ impl Archive {
         {
             return Err("identity_mismatch");
         }
-        Ok(Self { dir, encoded, data, permissions_portable })
+        Ok(Self {
+            dir,
+            encoded,
+            data,
+            permissions_portable,
+        })
     }
 }
 
@@ -111,7 +131,10 @@ impl Destination {
     fn resolve(archive: &Archive, context: &Context<'_>) -> Check<Self> {
         let data = &archive.data;
         let (base, label) = if data.scope == "user" {
-            let home = context.home.filter(|p| p.is_absolute()).ok_or("unknown_home")?;
+            let home = context
+                .home
+                .filter(|p| p.is_absolute())
+                .ok_or("unknown_home")?;
             (backup::absolute(home)?, "user")
         } else {
             let cwd = backup::absolute(context.cwd)?;
@@ -123,7 +146,11 @@ impl Destination {
             if report.incomplete {
                 return Err("unknown_boundary");
             }
-            let label = if report.boundary == "repo" { "repo" } else { "cwd" };
+            let label = if report.boundary == "repo" {
+                "repo"
+            } else {
+                "cwd"
+            };
             (boundary, label)
         };
         if !discovery::directory(&base)? || staging(&base) {
@@ -137,8 +164,15 @@ impl Destination {
             if exists(&dir.join("SKILL.md"))? {
                 return Err("nested_manifest");
             }
-            if dir.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.eq_ignore_ascii_case("skills"))
-                && dir.parent().and_then(Path::file_name).and_then(|n| n.to_str()).is_some_and(reserved)
+            if dir
+                .file_name()
+                .and_then(|n| n.to_str())
+                .is_some_and(|n| n.eq_ignore_ascii_case("skills"))
+                && dir
+                    .parent()
+                    .and_then(Path::file_name)
+                    .and_then(|n| n.to_str())
+                    .is_some_and(reserved)
             {
                 return Err("unsafe_destination");
             }
@@ -149,13 +183,20 @@ impl Destination {
         relative.push(&data.folder);
         let package = base.join(&relative);
         let label = format!("{label}:/{}", relative.to_string_lossy().replace('\\', "/"));
-        Ok(Self { base, package, label })
+        Ok(Self {
+            base,
+            package,
+            label,
+        })
     }
 
     // Publish the first missing component in one rename. This leaves no partial
     // project hierarchy when copying or validating the package fails.
     fn publication(&self, data: &Inventory, context: &Context<'_>) -> Check<PathBuf> {
-        let relative = self.package.strip_prefix(&self.base).map_err(|_| "invalid_scope")?;
+        let relative = self
+            .package
+            .strip_prefix(&self.base)
+            .map_err(|_| "invalid_scope")?;
         let mut path = self.base.clone();
         for part in relative.iter() {
             path.push(part);
@@ -165,13 +206,21 @@ impl Destination {
             if path == self.package {
                 return Err("destination_exists");
             }
-            if !discovery::directory(&path)? || exists(&path.join(".git"))? || exists(&path.join("SKILL.md"))? {
+            if !discovery::directory(&path)?
+                || exists(&path.join(".git"))?
+                || exists(&path.join("SKILL.md"))?
+            {
                 return Err("unsafe_destination");
             }
             if Some(path.as_path()) == self.package.parent() {
                 let profile = Agent::Custom(path.clone());
-                let name = if data.name.is_empty() { &data.id } else { &data.name };
-                let inv = discovery::scan(Some(name), &profile, context).map_err(|_| "unreadable_target")?;
+                let name = if data.name.is_empty() {
+                    &data.id
+                } else {
+                    &data.name
+                };
+                let inv = discovery::scan(Some(name), &profile, context)
+                    .map_err(|_| "unreadable_target")?;
                 if exists(&self.package)? || !inv.packages.is_empty() {
                     return Err("destination_exists");
                 }
@@ -185,7 +234,10 @@ impl Destination {
 
     fn publish(&self, archive: &Archive, context: &Context<'_>, out: &Path) -> Check<()> {
         let data = &archive.data;
-        let tail = self.package.strip_prefix(out).map_err(|_| "invalid_scope")?;
+        let tail = self
+            .package
+            .strip_prefix(out)
+            .map_err(|_| "invalid_scope")?;
         backup::transaction_in(&self.base, out, |stage| {
             let mut copy = stage.to_owned();
             for part in tail.iter() {
@@ -244,7 +296,9 @@ pub fn restore(context: &Context<'_>, path: &Path, apply: bool) -> Outcome {
         verified: false,
         activation_checked: false,
         reason: None,
-        warnings: vec!["Only restore backups from a trusted source. Client activation was not checked."],
+        warnings: vec![
+            "Only restore backups from a trusted source. Client activation was not checked.",
+        ],
         next_step: "Review the destination and scope before using --apply.",
     };
     let result = (|| {
@@ -256,10 +310,14 @@ pub fn restore(context: &Context<'_>, path: &Path, apply: bool) -> Outcome {
         report.scope = Some(data.scope.clone());
         report.destination = Some(target.label.clone());
         if !archive.permissions_portable {
-            report.warnings.push("Check execute permissions after changing operating systems.");
+            report
+                .warnings
+                .push("Check execute permissions after changing operating systems.");
         }
         if data.agent != "codex" {
-            report.warnings.push("Check client-specific requirements before invoking the skill.");
+            report
+                .warnings
+                .push("Check client-specific requirements before invoking the skill.");
         }
         let out = target.publication(data, context)?;
         if apply {
@@ -275,13 +333,18 @@ pub fn restore(context: &Context<'_>, path: &Path, apply: bool) -> Outcome {
         if reason == "destination_exists" {
             report.status = "conflict";
             report.exit_code = 2;
-            report.next_step = "Keep the existing copy and compare the packages before making changes.";
+            report.next_step =
+                "Keep the existing copy and compare the packages before making changes.";
         } else {
             report.exit_code = 3;
             report.status = "incomplete";
             report.next_step = match reason {
-                "published_unverified" => "Inspect the destination before using any restored files.",
-                "cleanup_failed" | "cleanup_unverified" => "Inspect the target root for a leftover staging folder.",
+                "published_unverified" => {
+                    "Inspect the destination before using any restored files."
+                }
+                "cleanup_failed" | "cleanup_unverified" => {
+                    "Inspect the target root for a leftover staging folder."
+                }
                 _ => "Check the backup and destination, then preview again.",
             };
         }
@@ -300,7 +363,11 @@ impl Outcome {
             serde_json::to_writer(&mut out, self)?;
             writeln!(out)?;
         } else {
-            writeln!(out, "{} ({} files, {} bytes)", self.status, self.file_count, self.bytes)?;
+            writeln!(
+                out,
+                "{} ({} files, {} bytes)",
+                self.status, self.file_count, self.bytes
+            )?;
             if let Some(label) = &self.destination {
                 writeln!(out, "  destination {label}")?;
             }

@@ -7,8 +7,8 @@ mod discovery;
 mod integrity;
 mod manifest;
 pub mod report;
-pub mod restore;
 mod resolve;
+pub mod restore;
 
 pub use agents::Agent;
 pub use compare::{Comparison, Row, compare};

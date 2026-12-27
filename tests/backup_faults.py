@@ -35,10 +35,14 @@ class BackupFaults(unittest.TestCase):
         with (self.package / "large.bin").open("wb") as data:
             data.truncate(32 * 1024 * 1024)
 
-    def start(self, **options):
+    def start(self, restore=False, **options):
+        if restore:
+            args = ["restore", "private/save", "--to", "codex", "--cwd", "new"]
+        else:
+            args = ["backup", "--from", "codex", "--cwd", "repo",
+                    "--skill", self.package, "--out", "private/save"]
         process = subprocess.Popen(
-            [BINARY, "backup", "--from", "codex", "--cwd", "repo",
-             "--skill", self.package, "--out", "private/save", "--apply", "--format", "json"],
+            [BINARY, *args, "--apply", "--format", "json"],
             cwd=self.root, env={"HOME": str(self.root / "home")}, stdout=subprocess.PIPE,
             **options,
         )
@@ -46,11 +50,13 @@ class BackupFaults(unittest.TestCase):
         self.addCleanup(process.kill)
         return process
 
-    def pause_while_copying(self):
-        process = self.start()
+    def pause_while_copying(self, restore=False):
+        process = self.start(restore=restore)
+        base = self.root / "new" if restore else self.private
+        pattern = ".priene-*/large.bin" if restore else ".priene-*/files/large.bin"
         deadline = time.monotonic() + 30
         while process.poll() is None and time.monotonic() < deadline:
-            if any(self.private.glob(".priene-*/files/large.bin")):
+            if any(base.glob(pattern)):
                 process.send_signal(signal.SIGSTOP)
                 _, status = os.waitpid(process.pid, os.WUNTRACED)
                 self.assertTrue(os.WIFSTOPPED(status))
@@ -63,6 +69,43 @@ class BackupFaults(unittest.TestCase):
         self.assertEqual(process.returncode, 3)
         self.assertEqual(json.loads(output)["status"], "incomplete")
         self.assertEqual(list(self.private.iterdir()), [])
+
+    def paused_recovery(self):
+        backup = self.start()
+        output, _ = backup.communicate(timeout=30)
+        self.assertEqual(json.loads(output)["status"], "saved")
+        self.package.rename(self.root / "offline")
+        self.project = self.root / "new"
+        (self.project / ".git").mkdir(parents=True)
+        self.skills = self.project / ".agents/skills"
+        self.skills.mkdir(parents=True)
+        return self.pause_while_copying(restore=True)
+
+    def test_destination_created_while_restoring(self):
+        process = self.paused_recovery()
+        self.assertEqual(list(self.skills.iterdir()), [])
+        winner = self.skills / "review"
+        winner.mkdir()
+        (winner / "mine").write_bytes(b"local edit")
+        process.send_signal(signal.SIGCONT)
+        output, _ = process.communicate(timeout=30)
+        self.assertEqual(process.returncode, 2)
+        self.assertEqual(json.loads(output)["status"], "conflict")
+        self.assertEqual((winner / "mine").read_bytes(), b"local edit")
+        self.assertEqual(list(winner.iterdir()), [winner / "mine"])
+        self.assertFalse(any(self.project.glob(".priene-*")))
+
+    def test_restore_does_not_publish_to_a_replaced_parent(self):
+        process = self.paused_recovery()
+        self.skills.rename(self.project / "moved")
+        self.skills.mkdir()
+        process.send_signal(signal.SIGCONT)
+        output, _ = process.communicate(timeout=30)
+        self.assertEqual(process.returncode, 3)
+        self.assertEqual(json.loads(output)["reason"], "destination_changed")
+        self.assertEqual(list(self.skills.iterdir()), [])
+        self.assertEqual(list((self.project / "moved").iterdir()), [])
+        self.assertFalse(any(self.project.glob(".priene-*")))
 
     def test_kernel_write_limit(self):
         self.assert_unpublished(self.start(preexec_fn=small_file_limit))

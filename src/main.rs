@@ -76,7 +76,9 @@ fn options(args: impl Iterator<Item = OsString>, command: &str) -> Result<Option
             "--from-dir" if compare && parsed.from.is_none() => {
                 parsed.from = Some(Agent::Custom(value.into()));
             }
-            "--to" if (compare || restore) && parsed.to.is_none() => parsed.to = Some(profile(&value)?),
+            "--to" if (compare || restore) && parsed.to.is_none() => {
+                parsed.to = Some(profile(&value)?)
+            }
             "--to-dir" if compare && parsed.to.is_none() => {
                 parsed.to = Some(Agent::Custom(value.into()));
             }
@@ -105,7 +107,9 @@ fn run() -> Result<u8, &'static str> {
         }
         "compare" | "backup" => None,
         "restore" => {
-            let path = args.next().filter(|p| !p.is_empty() && !p.as_encoded_bytes().starts_with(b"--"))
+            let path = args
+                .next()
+                .filter(|p| !p.is_empty() && !p.as_encoded_bytes().starts_with(b"--"))
                 .ok_or("Missing backup directory.")?;
             archive = Some(PathBuf::from(path));
             None
