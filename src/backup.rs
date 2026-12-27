@@ -33,7 +33,13 @@ fn absolute(path: &Path) -> Check<PathBuf> {
     if path.as_os_str().is_empty() || path.components().any(|c| c == Component::ParentDir) {
         return Err("invalid_path");
     }
-    std::path::absolute(path).map_err(io_error)
+    let full = std::path::absolute(path).map_err(io_error)?;
+    for part in full.components() {
+        if let Component::Normal(name) = part {
+            component(name.to_str().ok_or("unsafe_name")?)?;
+        }
+    }
+    Ok(full)
 }
 
 fn exists(path: &Path) -> Check<bool> {
@@ -225,7 +231,10 @@ fn transaction(out: &Path, populate: impl FnOnce(&Path) -> Check<()>) -> Check<(
         builder.permissions(fs::Permissions::from_mode(0o700));
     }
     let stage = builder.tempdir_in(parent).map_err(io_error)?;
-    let key = Handle::from_path(stage.path()).map_err(io_error)?;
+    let Ok(key) = Handle::from_path(stage.path()) else {
+        let _ = stage.keep();
+        return Err("cleanup_unverified");
+    };
     let result = populate(stage.path());
     if !same_dir(parent, &owner) || !same_dir(stage.path(), &key) {
         let _ = stage.keep();

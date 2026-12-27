@@ -45,6 +45,7 @@ fn options(args: impl Iterator<Item = OsString>, command: &str) -> Result<Option
         let value = args
             .next()
             .filter(|v| !v.is_empty())
+            .filter(|v| !backup || !v.as_encoded_bytes().starts_with(b"--"))
             .ok_or("Missing option value.")?;
         let flag = flag.to_str().ok_or("Invalid flag.")?;
         match flag {

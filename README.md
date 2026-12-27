@@ -2,7 +2,7 @@
 
 Find missing skills and check what to keep when switching coding agents.
 
-The **Agent Skill** guides a read-only review in your language. It uses the optional **Rust CLI** when you have a trusted installation. Otherwise it walks you through the relevant folders. The CLI checks names and compares package files without running an agent, executing scripts or modifying your project.
+The **Agent Skill** guides a read-only review in your language. It uses the optional **Rust CLI** when you have a trusted installation. Otherwise it walks you through the relevant folders. The CLI checks names, compares package files and can save one explicitly selected package to a new private location. It never executes package scripts.
 
 ## Check a skill from the terminal
 
@@ -51,7 +51,32 @@ Comparison exits with 3 for incomplete evidence, 2 for a conflict, 0 otherwise, 
 
 A comparison reads local package files including hidden files. It skips links, avoids embedded Git data and compares at most 128 MiB per pair. Keep the directories stable during inspection.
 
-## Read a report from a script or agent
+## Back up one skill
+
+Choose an existing private parent folder outside Git repositories and skill locations. In this example, `old` is your project and `private` is its sibling. Run from their parent directory. Replace the paths with your own.
+
+```sh
+priene backup --from claude-code --cwd ./old --skill ./old/.claude/skills/release-notes --out ./private/save-01
+```
+
+Review the file count, size and destination. The preview reads files to calculate checksums and writes nothing. **Backups are unencrypted and include hidden files.** Check the selected folder for secrets. On Windows, choose a parent with private access permissions. On Unix, the parent must disallow writes by group and other users.
+
+To save this package after reviewing it, repeat the command with `--apply`.
+
+```sh
+priene backup --from claude-code --cwd ./old --skill ./old/.claude/skills/release-notes --out ./private/save-01 --apply
+```
+
+Use a named source profile and the exact package folder containing `SKILL.md`. Relative arguments resolve from the directory where you start Priene. Use absolute paths for locations outside it. Parent traversal segments (`..`) in the selected package or output path are rejected.
+
+- The destination must be new, even if an existing directory is empty. The CLI verifies a temporary copy, publishes it with an exclusive rename and checks the final files again.
+- `files/` holds the original bytes. `manifest.json` records the profile, scope, project prefix, package identity, timestamp, file sizes, SHA-256 checksums and Unix execute bits where available.
+- The limits are 1 GiB of file data, 10,000 entries and eight directory levels per package. Links, embedded Git data, nested skills, special files and incompatible names stop the operation.
+- Keep directories stable during the copy. A forced stop may leave a private `.priene-` staging folder. Never treat it as a finished backup. Keep the original and consider a second storage device.
+
+Append `--format json` to read the backup result. Check `command` is `backup`, `schema_version` is 1 and `mode` matches `preview` or `apply`. Only exit 0 with `status` equal to `saved` and `verified` equal to true confirms a completed save. A preview returns 0 with `verified` false. Exit 2 signals an existing destination. Exit 3 signals an incomplete check or write. Inspect `reason` before retrying. For `published_unverified`, keep the original and inspect the destination separately.
+
+## Read a discovery or comparison report
 
 Add `--format json` to either command. Text remains the default.
 
@@ -117,11 +142,11 @@ $priene Aku pindah dari Antigravity ke Codex. Skill mana yang perlu kusimpan?
 
 Suppose two copies of `release-notes` have identical instructions, but each has a different `scripts/render.py`. Priene flags the conflict so you can preserve the local edits. After a move, it distinguishes files present on disk, skills listed by the client, and skills you have actually run.
 
-Priene does not install, back up, restore, or delete packages. Keep the original folder until you have verified the destination.
+Restoring a backup is planned for a later release. Keep the original folder until you have tested recovery.
 
 ## Reproduce the discovery checks
 
-Run `cargo test --tests --locked` for the CLI integration tests. The separate client checks below exercise real clients and reference file operations.
+Run `cargo test --all-targets --locked` for the Rust suite. On Linux, run `python3 -B tests/backup_faults.py` afterward to test interruptions in disposable profiles. The separate client checks below exercise real clients and reference file operations.
 
 Run `python -B tests/baseline.py` from this repository with Python 3.10 or later. The tests use temporary directories and synthetic skills.
 

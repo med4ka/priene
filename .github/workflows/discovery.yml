@@ -36,5 +36,5 @@ jobs:
       - name: Run full Rust suite
         run: cargo test --all-targets --locked
       - name: Exercise interrupted backups and kernel write limits
-        if: always() && runner.os == 'Linux' && hashFiles('target/debug/priene') != ''
+        if: runner.os == 'Linux'
         run: python3 -B tests/backup_faults.py
