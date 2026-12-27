@@ -215,7 +215,38 @@ fn requires_a_deliberate_selection_and_rejects_repeated_apply() {
     argv.extend(["--apply", "--apply"]);
     w.run(&argv, 64);
     w.run(&["explain", "review", "--apply"], 64);
+    let mut missing_out = args(SKILL, "--apply");
+    missing_out.push("--apply");
+    w.run(&missing_out, 64);
     assert!(!w.0.join(OUT).exists());
+}
+
+#[test]
+fn hidden_repository_contents_cannot_be_selected_as_a_skill() {
+    let w = workspace();
+    let hidden = "repo/.agents/skills/.git/review";
+    w.manifest(hidden, b"---\nname: review\ndescription: Test.\n---\n");
+    apply(&w, hidden, OUT, 3);
+    assert!(!w.0.join(OUT).exists());
+}
+
+#[cfg(unix)]
+#[test]
+fn case_collisions_and_shared_parents_fail_before_staging() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let w = workspace();
+    let parent = w.0.join("private");
+    fs::set_permissions(&parent, fs::Permissions::from_mode(0o777)).unwrap();
+    assert_eq!(apply(&w, SKILL, OUT, 3)["reason"], "shared_parent");
+    fs::set_permissions(&parent, fs::Permissions::from_mode(0o700)).unwrap();
+    let source = w.0.join(SKILL);
+    fs::write(source.join("readme"), b"a").unwrap();
+    if !source.join("README").exists() {
+        fs::write(source.join("README"), b"b").unwrap();
+        assert_eq!(apply(&w, SKILL, OUT, 3)["reason"], "name_collision");
+    }
+    assert_eq!(fs::read_dir(parent).unwrap().count(), 0);
 }
 
 #[test]

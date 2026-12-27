@@ -59,11 +59,15 @@ fn options(args: impl Iterator<Item = OsString>, command: &str) -> Result<Option
             "--candidate" if command == "explain" && parsed.candidate.is_none() => {
                 parsed.candidate = Some(value.into());
             }
-            "--agent" if command == "explain" && parsed.from.is_none() => parsed.from = Some(profile(&value)?),
+            "--agent" if command == "explain" && parsed.from.is_none() => {
+                parsed.from = Some(profile(&value)?)
+            }
             "--skills-dir" if command == "explain" && parsed.from.is_none() => {
                 parsed.from = Some(Agent::Custom(value.into()));
             }
-            "--from" if (compare || backup) && parsed.from.is_none() => parsed.from = Some(profile(&value)?),
+            "--from" if (compare || backup) && parsed.from.is_none() => {
+                parsed.from = Some(profile(&value)?)
+            }
             "--skill" if backup && parsed.skill.is_none() => parsed.skill = Some(value.into()),
             "--out" if backup && parsed.out.is_none() => parsed.out = Some(value.into()),
             "--from-dir" if compare && parsed.from.is_none() => {
@@ -82,7 +86,10 @@ fn options(args: impl Iterator<Item = OsString>, command: &str) -> Result<Option
 fn run() -> Result<u8, &'static str> {
     let mut args = env::args_os().skip(1);
     let command = args.next();
-    let command = command.as_deref().and_then(|v| v.to_str()).ok_or("Missing command.")?;
+    let command = command
+        .as_deref()
+        .and_then(|v| v.to_str())
+        .ok_or("Missing command.")?;
     let name = match command {
         "--help" | "-h" => {
             println!("{USAGE}");

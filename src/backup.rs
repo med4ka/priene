@@ -101,7 +101,11 @@ fn scope(agent: &Agent, context: &Context<'_>, source: &Path) -> Check<(&'static
 
 fn destination(path: &Path, source: &Path, context: &Context<'_>) -> Check<()> {
     let parent = path.parent().ok_or("invalid_destination")?;
-    component(path.file_name().and_then(|s| s.to_str()).ok_or("unsafe_name")?)?;
+    component(
+        path.file_name()
+            .and_then(|s| s.to_str())
+            .ok_or("unsafe_name")?,
+    )?;
     if !discovery::directory(parent)? {
         return Err("missing_parent");
     }
@@ -133,10 +137,28 @@ fn destination(path: &Path, source: &Path, context: &Context<'_>) -> Check<()> {
         }
         if leaf.eq_ignore_ascii_case("skills") {
             let owner = dir.parent().ok_or("unsafe_destination")?;
-            let key = owner.file_name().and_then(|s| s.to_str()).unwrap_or_default();
-            if [".agents", ".agent", ".claude", ".opencode", "opencode", ".gemini", "config", ".github", ".copilot", ".hermes", ".codex"]
-                .iter().any(|s| key.eq_ignore_ascii_case(s))
-                || context.codex_home.is_some_and(|home| same_file::is_same_file(home, owner).unwrap_or(false))
+            let key = owner
+                .file_name()
+                .and_then(|s| s.to_str())
+                .unwrap_or_default();
+            if [
+                ".agents",
+                ".agent",
+                ".claude",
+                ".opencode",
+                "opencode",
+                ".gemini",
+                "config",
+                ".github",
+                ".copilot",
+                ".hermes",
+                ".codex",
+            ]
+            .iter()
+            .any(|s| key.eq_ignore_ascii_case(s))
+                || context
+                    .codex_home
+                    .is_some_and(|home| same_file::is_same_file(home, owner).unwrap_or(false))
             {
                 return Err("unsafe_destination");
             }
@@ -147,7 +169,10 @@ fn destination(path: &Path, source: &Path, context: &Context<'_>) -> Check<()> {
 
 fn plan(agent: &Agent, context: &Context<'_>, source: &Path) -> Check<Inventory> {
     let (scope, project_prefix) = scope(agent, context, source)?;
-    let folder = source.file_name().and_then(|s| s.to_str()).ok_or("unsafe_name")?;
+    let folder = source
+        .file_name()
+        .and_then(|s| s.to_str())
+        .ok_or("unsafe_name")?;
     component(folder)?;
     let path = source.join("SKILL.md");
     let meta = fs::symlink_metadata(&path).map_err(io_error)?;
@@ -155,7 +180,10 @@ fn plan(agent: &Agent, context: &Context<'_>, source: &Path) -> Check<Inventory>
         return Err("invalid_manifest");
     }
     let header = manifest::read(&path, &meta)?;
-    let id = agent.id(source, &header.name).ok_or("invalid_name")?.to_owned();
+    let id = agent
+        .id(source, &header.name)
+        .ok_or("invalid_name")?
+        .to_owned();
     if !header.name.is_empty() && !crate::valid_name(&header.name) {
         return Err("invalid_name");
     }
@@ -171,7 +199,10 @@ fn plan(agent: &Agent, context: &Context<'_>, source: &Path) -> Check<Inventory>
         folder: folder.to_owned(),
         name: header.name,
         id,
-        created_unix: SystemTime::now().duration_since(UNIX_EPOCH).map_err(|_| "clock_error")?.as_secs(),
+        created_unix: SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_err(|_| "clock_error")?
+            .as_secs(),
         files,
     })
 }
@@ -326,7 +357,9 @@ pub fn backup(
             summary.status = "incomplete";
             summary.next_step = match reason {
                 "published_unverified" => "Inspect the destination. Do not rely on this backup.",
-                "cleanup_failed" | "cleanup_unverified" => "Check the private folder for a leftover staging directory.",
+                "cleanup_failed" | "cleanup_unverified" => {
+                    "Check the private folder for a leftover staging directory."
+                }
                 _ => "Check the selected package and private destination, then preview again.",
             };
         }
@@ -345,7 +378,11 @@ impl Outcome {
             serde_json::to_writer(&mut out, self)?;
             writeln!(out)?;
         } else {
-            writeln!(out, "{} ({} files, {} bytes)", self.status, self.file_count, self.bytes)?;
+            writeln!(
+                out,
+                "{} ({} files, {} bytes)",
+                self.status, self.file_count, self.bytes
+            )?;
             if let Some(reason) = self.reason {
                 writeln!(out, "  {reason}")?;
             }

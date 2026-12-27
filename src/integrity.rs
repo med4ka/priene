@@ -31,17 +31,24 @@ pub(crate) fn io_error(err: io::Error) -> &'static str {
 
 // A backup created on Unix may later be opened on a case-insensitive Windows volume.
 pub(crate) fn component(name: &str) -> Check<()> {
-    let stem = name.split('.').next().unwrap_or_default().trim_end().to_ascii_uppercase();
+    let stem = name
+        .split('.')
+        .next()
+        .unwrap_or_default()
+        .trim_end()
+        .to_ascii_uppercase();
     let device = ["COM", "LPT"].iter().any(|prefix| {
-        stem.strip_prefix(prefix).is_some_and(|n| {
-            n.chars().count() == 1 && "0123456789¹²³".contains(n)
-        })
+        stem.strip_prefix(prefix)
+            .is_some_and(|n| n.chars().count() == 1 && "0123456789¹²³".contains(n))
     });
     if name.is_empty()
         || name.ends_with(['.', ' '])
         || name.contains(['/', '\\', ':', '<', '>', '"', '|', '?', '*'])
         || name.chars().any(char::is_control)
-        || matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$")
+        || matches!(
+            stem.as_str(),
+            "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$"
+        )
         || device
         || name.eq_ignore_ascii_case(".git")
     {
@@ -68,13 +75,18 @@ fn transfer(
     destination: Option<&Path>,
 ) -> Check<Entry> {
     let mut input = manifest::open_checked(source, initial)?;
-    let mut output = destination.map(File::create_new).transpose().map_err(io_error)?;
+    let mut output = destination
+        .map(File::create_new)
+        .transpose()
+        .map_err(io_error)?;
     let mut digest = Sha256::new();
     let mut remaining = initial.len();
     let mut buf = [0; 32 * 1024];
     while remaining > 0 {
         let n = remaining.min(buf.len() as u64) as usize;
-        input.read_exact(&mut buf[..n]).map_err(|_| "source_changed")?;
+        input
+            .read_exact(&mut buf[..n])
+            .map_err(|_| "source_changed")?;
         digest.update(&buf[..n]);
         if let Some(file) = &mut output {
             file.write_all(&buf[..n]).map_err(io_error)?;
