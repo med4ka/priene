@@ -1,0 +1,4 @@
+interface:
+  display_name: "Priene"
+  short_description: "Check which skills to keep when switching agents"
+  default_prompt: "Use $priene to check which local skills I need to preserve when moving this project to Codex."
