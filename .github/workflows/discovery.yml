@@ -2,7 +2,7 @@ name: Discovery checks
 
 on:
   push:
-    branches: [feature/discovery, main]
+    branches: [feature/discovery, feature/3-agent-portability, main]
   pull_request:
     branches: [main]
 
@@ -26,7 +26,7 @@ jobs:
           rustc -V
           cargo -V
       - name: Run discovery scenarios
-        run: cargo test --test discovery --locked
+        run: cargo test --tests --locked --no-fail-fast
       - name: Check formatting
         if: always()
         run: cargo fmt --check
