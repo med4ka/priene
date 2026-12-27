@@ -34,6 +34,8 @@ jobs:
           cargo -V
           python --version
           cargo build --release --locked
+      - name: Validate the six pilot fixtures with the release CLI
+        run: python -B tests/pilot_cases.py
       - name: Inventory dependency licenses
         shell: bash
         run: |

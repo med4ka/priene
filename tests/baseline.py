@@ -122,6 +122,21 @@ class Baseline(unittest.TestCase):
         self.assertFalse((self.home / ".agents/skills/priene-release").exists())
 
     @unittest.skipUnless(CODEX, "Codex CLI unavailable")
+    def test_standalone_skill_in_an_empty_profile(self):
+        temp = tempfile.TemporaryDirectory(prefix="priene skill only ")
+        self.addCleanup(cleanup_profile, temp)
+        root = Path(temp.name).resolve()
+        env = profile(root / "personal")
+        env["PATH"] = ""
+        project = root / "project"
+        (project / ".git").mkdir(parents=True)
+        self.assertEqual(codex_skills(project, env), [])
+        installed = project / ".agents/skills/priene"
+        shutil.copytree(PACKAGE, installed)
+        self.assertIn(("priene", "repo", installed / "SKILL.md"), codex_skills(project, env))
+        self.assertEqual(contents(PACKAGE), contents(installed))
+
+    @unittest.skipUnless(CODEX, "Codex CLI unavailable")
     def test_codex_discovery(self):
         user = fixture(self.home, "CODEX_HOME", "priene-review")
         # On Windows, Codex can resolve its user directory independently of HOME.

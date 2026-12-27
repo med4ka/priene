@@ -173,6 +173,27 @@ Suppose two copies of `release-notes` have identical instructions, but each has 
 
 Keep the original folder until you have tested recovery. A successful file check cannot establish whether a client invoked the skill.
 
+## Verify a release candidate
+
+A Git checkout contains the skill and Rust source. There is no published release in this workflow. You can test the two components independently.
+
+1. For the skill alone, copy `skills/priene` to a supported location in a disposable project. Check the client picker without installing the executable.
+2. For the CLI alone, run `cargo build --release --locked`. Copy only `target/release/priene` or `target/release/priene.exe` into a folder outside the checkout. Run it with `--help` before checking a disposable project. The runtime does not require Cargo, Python, Node or Git on the search path.
+
+On Windows and Linux, run these checks from the checkout using Python 3.10 or newer after building the release binary. Linux measurements require GNU time at `/usr/bin/time`. Allow at least 600 MiB of temporary space.
+
+```sh
+python -B tests/test_release.py
+python -B tests/release_check.py
+python -B tests/pilot_cases.py
+```
+
+The measurement script installs one executable in a temporary profile with an empty PATH. It compares 100 pairs of independent packages, records the first launch separately and calculates p95 from the next 30 launches. It also saves a package with a 128 MiB file, removes the synthetic source, verifies all restored file hashes and checks that a second restore preserves a local edit. The Linux CI job repeats the migration with networking disabled.
+
+`SAMPLES` contains elapsed milliseconds and peak bytes per comparison. `BENCH` contains the executable size and digest, timing and peak memory for each operation. Machine-specific results are evidence for that run. The initial goals are a binary of at most 10 MiB, warm p95 of at most 500 ms and peak memory of at most 64 MiB.
+
+The pilot script prints six synthetic reports. Use `python -B tests/pilot_cases.py --codex` with an installed Codex CLI to capture the corresponding client listings without starting a model session.
+
 ## Reproduce the discovery checks
 
 Run `cargo test --all-targets --locked` for the Rust suite. On Linux, run `python3 -B tests/backup_faults.py` afterward to test interruptions and destination changes in disposable profiles. Run `cargo test --test roundtrip --locked` for the focused recovery tests. The separate client checks below exercise real clients and reference file operations.

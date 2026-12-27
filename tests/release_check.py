@@ -137,8 +137,6 @@ def recovery(root, env):
 
 
 def main():
-    if not __debug__:
-        raise RuntimeError("Use a standard Python interpreter")
     if os.name != "nt" and sys.platform != "linux":
         raise SystemExit("Release checks require Windows or Linux")
     path = ROOT / "target/release" / BINARY
