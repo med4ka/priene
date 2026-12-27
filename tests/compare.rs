@@ -133,3 +133,68 @@ fn invalid_yaml_in_the_destination_does_not_prove_a_source_only_package() {
     assert!(text.contains("incomplete review"));
     assert!(text.contains("invalid_yaml"));
 }
+
+#[test]
+fn ambiguous_source_copies_need_review_even_with_an_empty_target() {
+    let w = Workspace::isolated();
+    w.skill("repo");
+    w.skill("home");
+    let text = compare(&w, "codex", "claude-code", 2);
+    assert_eq!(text.matches("conflict review").count(), 2);
+}
+
+#[test]
+fn a_copy_at_the_repository_root_has_broader_scope_than_a_subproject() {
+    let w = Workspace::isolated();
+    package(&w, "repo/src/.claude/skills", "review");
+    package(&w, "repo/.agents/skills", "review");
+    let args = [
+        "compare",
+        "--from",
+        "claude-code",
+        "--to",
+        "codex",
+        "--cwd",
+        "repo/src",
+    ];
+    assert!(w.run(&args, 2).contains("conflict review"));
+}
+
+#[test]
+fn claude_can_fall_back_to_the_directory_when_the_name_is_missing() {
+    let w = Workspace::isolated();
+    w.manifest("repo/.claude/skills/review", b"---\ndescription: Test.\n---\n");
+    assert!(compare(&w, "claude-code", "codex", 0).contains("source_only review"));
+}
+
+#[cfg(unix)]
+#[test]
+fn an_unreadable_manifest_prevents_a_definite_absence_claim() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let w = Workspace::isolated();
+    package(&w, "repo/.claude/skills", "review");
+    w.skill("repo");
+    let file = w.0.join("repo/.agents/skills/review/SKILL.md");
+    fs::set_permissions(&file, fs::Permissions::from_mode(0)).unwrap();
+    if fs::File::open(&file).is_ok() {
+        // Privileged users can bypass mode bits even on an unreadable file.
+        return;
+    }
+    let text = compare(&w, "claude-code", "codex", 3);
+    assert!(text.contains("incomplete review"));
+    assert!(text.contains("unreadable"));
+}
+
+#[cfg(unix)]
+#[test]
+fn a_linked_helper_blocks_a_byte_for_byte_match() {
+    let w = Workspace::isolated();
+    package(&w, "repo/.claude/skills", "review");
+    package(&w, "repo/.agents/skills", "review");
+    let link = w.0.join("repo/.agents/skills/review/helper");
+    std::os::unix::fs::symlink(w.0.join("standalone"), link).unwrap();
+    let text = compare(&w, "claude-code", "codex", 3);
+    assert!(text.contains("incomplete review"));
+    assert!(text.contains("link_skipped"));
+}
