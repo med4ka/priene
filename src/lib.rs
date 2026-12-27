@@ -43,8 +43,8 @@ pub fn explain(
     home: Option<&Path>,
     codex_home: Option<&Path>,
 ) -> Result<Report, &'static str> {
-    if name.trim().is_empty() || name.chars().any(char::is_control) {
-        return Err("Expected a non-empty skill name without control characters.");
+    if name.trim().is_empty() || name.contains(['/', '\\']) || name.chars().any(char::is_control) {
+        return Err("Expected a skill name without paths or control characters.");
     }
     discovery::scan(name, cwd, home, codex_home)
 }

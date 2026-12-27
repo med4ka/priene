@@ -21,12 +21,14 @@ fn run() -> Result<u8, &'static str> {
         return Err("Expected a skill name before options.");
     }
     let mut cwd = None;
+    let mut agent_set = false;
+    let mut format_set = false;
     while let Some(flag) = args.next() {
         let value = args.next().ok_or("Missing option value.")?;
         match flag.to_str() {
-            Some("--cwd") if cwd.is_none() => cwd = Some(PathBuf::from(value)),
-            Some("--agent") if value == "codex" => {}
-            Some("--format") if value == "text" => {}
+            Some("--cwd") if cwd.is_none() && !value.is_empty() => cwd = Some(PathBuf::from(value)),
+            Some("--agent") if !agent_set && value == "codex" => agent_set = true,
+            Some("--format") if !format_set && value == "text" => format_set = true,
             _ => return Err("Unsupported option or value."),
         }
     }
@@ -48,6 +50,13 @@ fn run() -> Result<u8, &'static str> {
         println!("  warning {issue}");
     }
     println!("Local files only. Codex activation and plugin sources were not checked.");
+    let next = match code {
+        0 => "Check the skill picker in the same working directory.",
+        1 => "Check the exact name in SKILL.md and the project you opened.",
+        2 => "Compare the listed copies before changing either one.",
+        _ => "Resolve the warnings and repeat the search.",
+    };
+    println!("{next}");
     Ok(code)
 }
 

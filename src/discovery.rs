@@ -9,7 +9,7 @@ const MAX_DEPTH: usize = 8;
 const MAX_ENTRIES: usize = 10_000;
 const MAX_MANIFESTS: usize = 1_000;
 
-fn linked(meta: &Metadata) -> bool {
+pub(crate) fn linked(meta: &Metadata) -> bool {
     #[cfg(windows)]
     {
         use std::os::windows::fs::MetadataExt;
@@ -131,7 +131,7 @@ impl Scan<'_> {
             } else if filename == "SKILL.md" {
                 has_manifest = true;
                 if meta.is_file() {
-                    self.inspect(&path, label, nested);
+                    self.inspect(&path, label, nested, &meta);
                 } else {
                     self.report.skip(label, "invalid_manifest");
                 }
@@ -159,13 +159,13 @@ impl Scan<'_> {
         }
     }
 
-    fn inspect(&mut self, path: &Path, label: &str, nested: bool) {
+    fn inspect(&mut self, path: &Path, label: &str, nested: bool, initial: &Metadata) {
         if self.manifests >= MAX_MANIFESTS {
             self.report.skip(label, "limit_reached");
             return;
         }
         self.manifests += 1;
-        match manifest::read(path) {
+        match manifest::read(path, initial) {
             Err(reason) => self.report.skip(label, reason),
             Ok(meta) if meta.name == self.name => {
                 if nested {
@@ -195,6 +195,9 @@ pub(crate) fn scan(
     codex_home: Option<&Path>,
 ) -> Result<Report, &'static str> {
     let cwd = std::path::absolute(cwd).map_err(|_| "Invalid working directory.")?;
+    if cwd.to_string_lossy().chars().any(char::is_control) {
+        return Err("Unexpected control character in the working directory.");
+    }
     if !matches!(directory(&cwd), Ok(true)) {
         return Err("Expected an existing local working directory without links.");
     }
@@ -226,12 +229,12 @@ pub(crate) fn scan(
             break;
         }
     }
-    if let Some(home) = home {
+    if let Some(home) = home.filter(|dir| !dir.as_os_str().is_empty()) {
         scan.root(home.join(".agents/skills"), "user:/.agents/skills");
     } else {
         scan.report.skip("user:/", "unknown_home");
     }
-    if let Some(home) = codex_home {
+    if let Some(home) = codex_home.filter(|dir| !dir.as_os_str().is_empty()) {
         scan.root(home.join("skills"), "codex:/skills");
     }
     Ok(scan.report)

@@ -1,10 +1,12 @@
 //! Read the YAML header without interpreting any of the skill's instructions.
 
-use std::fs::File;
+use std::fs::{self, Metadata, OpenOptions};
 use std::io::{BufRead, BufReader, Read};
 use std::path::Path;
 
 use yaml_serde::Value;
+
+use crate::discovery::linked;
 
 const MAX_HEADER: u64 = 64 * 1024;
 
@@ -13,8 +15,40 @@ pub(crate) struct Manifest {
     pub has_description: bool,
 }
 
-pub(crate) fn read(path: &Path) -> Result<Manifest, &'static str> {
-    let file = File::open(path).map_err(|_| "unreadable")?;
+fn unchanged(before: &Metadata, after: &Metadata) -> bool {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        if before.dev() != after.dev() || before.ino() != after.ino() {
+            return false;
+        }
+    }
+    after.is_file()
+        && !linked(after)
+        && before.len() == after.len()
+        && before.modified().ok() == after.modified().ok()
+}
+
+pub(crate) fn read(path: &Path, initial: &Metadata) -> Result<Manifest, &'static str> {
+    let mut options = OpenOptions::new();
+    options.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        // A replacement symlink or FIFO must not redirect or block the scan.
+        options.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        // FILE_FLAG_OPEN_REPARSE_POINT lets us reject a replaced link before reading.
+        options.custom_flags(0x0020_0000);
+    }
+    let file = options.open(path).map_err(|_| "unreadable")?;
+    let opened = file.metadata().map_err(|_| "unreadable")?;
+    if !unchanged(initial, &opened) {
+        return Err("changed_during_read");
+    }
     let mut reader = BufReader::new(file.take(MAX_HEADER + 1));
     let mut bytes = Vec::new();
     let mut start = 0;
@@ -41,6 +75,10 @@ pub(crate) fn read(path: &Path) -> Result<Manifest, &'static str> {
         }
     };
 
+    let final_meta = fs::symlink_metadata(path).map_err(|_| "changed_during_read")?;
+    if !unchanged(&opened, &final_meta) {
+        return Err("changed_during_read");
+    }
     let data: Value = yaml_serde::from_slice(header).map_err(|_| "invalid_yaml")?;
     let field = |key: &str| {
         data.get(key)

@@ -216,8 +216,14 @@ fn linked_skill_roots_are_not_followed() {
 #[test]
 fn option_values_and_empty_locations_are_validated() {
     let w = Workspace::new();
-    w.run(&["explain", "review", "--format", "text", "--format", "text"], 64);
-    w.run(&["explain", "review", "--agent", "codex", "--agent", "codex"], 64);
+    w.run(
+        &["explain", "review", "--format", "text", "--format", "text"],
+        64,
+    );
+    w.run(
+        &["explain", "review", "--agent", "codex", "--agent", "codex"],
+        64,
+    );
     w.run(&["explain", "review", "--cwd", ""], 64);
     w.run(&["explain", "review", "--agent", "other"], 64);
     w.run(&["explain", "review", "--format", "json"], 64);
@@ -254,7 +260,10 @@ fn warnings_do_not_discard_a_readable_name() {
 fn an_incomplete_nested_match_is_reported_separately() {
     let w = Workspace::new();
     w.manifest("repo/.agents/skills/other", b"---\nname: other\n---\n");
-    w.manifest("repo/.agents/skills/other/review", b"---\nname: review\n---\n");
+    w.manifest(
+        "repo/.agents/skills/other/review",
+        b"---\nname: review\n---\n",
+    );
     assert!(w.explain("repo", 3).contains("nested_manifest"));
 }
 
