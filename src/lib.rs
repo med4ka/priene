@@ -7,6 +7,7 @@ mod discovery;
 mod integrity;
 mod manifest;
 pub mod report;
+pub mod restore;
 mod resolve;
 
 pub use agents::Agent;

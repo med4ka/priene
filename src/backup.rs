@@ -16,20 +16,21 @@ mod tests;
 
 const PRIVACY: &str = "Backups are unencrypted and include hidden files. Use a private folder on a separate device when possible.";
 
-#[derive(Serialize)]
-struct Inventory {
-    schema_version: u8,
-    agent: &'static str,
-    scope: &'static str,
-    project_prefix: String,
-    folder: String,
-    name: String,
-    id: String,
-    created_unix: u64,
-    files: Vec<Entry>,
+#[derive(Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Inventory {
+    pub(crate) schema_version: u8,
+    pub(crate) agent: String,
+    pub(crate) scope: String,
+    pub(crate) project_prefix: String,
+    pub(crate) folder: String,
+    pub(crate) name: String,
+    pub(crate) id: String,
+    pub(crate) created_unix: u64,
+    pub(crate) files: Vec<Entry>,
 }
 
-fn absolute(path: &Path) -> Check<PathBuf> {
+pub(crate) fn absolute(path: &Path) -> Check<PathBuf> {
     if path.as_os_str().is_empty() || path.components().any(|c| c == Component::ParentDir) {
         return Err("invalid_path");
     }
@@ -42,7 +43,7 @@ fn absolute(path: &Path) -> Check<PathBuf> {
     Ok(full)
 }
 
-fn exists(path: &Path) -> Check<bool> {
+pub(crate) fn exists(path: &Path) -> Check<bool> {
     match fs::symlink_metadata(path) {
         Ok(_) => Ok(true),
         Err(err) if err.kind() == io::ErrorKind::NotFound => Ok(false),
@@ -199,8 +200,8 @@ fn plan(agent: &Agent, context: &Context<'_>, source: &Path) -> Check<Inventory>
     }
     Ok(Inventory {
         schema_version: 1,
-        agent: agent.label(),
-        scope,
+        agent: agent.label().to_owned(),
+        scope: scope.to_owned(),
         project_prefix,
         folder: folder.to_owned(),
         name: header.name,
@@ -218,10 +219,20 @@ fn same_dir(path: &Path, identity: &Handle) -> bool {
         && Handle::from_path(path).is_ok_and(|current| &current == identity)
 }
 
-// The temporary directory and final destination share a parent. An exclusive
-// rename decides the winner even if another process creates the destination.
 fn transaction(out: &Path, populate: impl FnOnce(&Path) -> Check<()>) -> Check<()> {
     let parent = out.parent().ok_or("invalid_destination")?;
+    transaction_in(parent, out, populate)
+}
+
+// Recovery stages outside active skill roots. Check both parent identities
+// before the exclusive rename, even when a different process won the race.
+pub(crate) fn transaction_in(
+    base: &Path,
+    out: &Path,
+    populate: impl FnOnce(&Path) -> Check<()>,
+) -> Check<()> {
+    let parent = out.parent().ok_or("invalid_destination")?;
+    let stage_owner = Handle::from_path(base).map_err(io_error)?;
     let owner = Handle::from_path(parent).map_err(io_error)?;
     let mut builder = tempfile::Builder::new();
     builder.prefix(".priene-");
@@ -230,18 +241,21 @@ fn transaction(out: &Path, populate: impl FnOnce(&Path) -> Check<()>) -> Check<(
         use std::os::unix::fs::PermissionsExt;
         builder.permissions(fs::Permissions::from_mode(0o700));
     }
-    let stage = builder.tempdir_in(parent).map_err(io_error)?;
+    let stage = builder.tempdir_in(base).map_err(io_error)?;
     let Ok(key) = Handle::from_path(stage.path()) else {
         let _ = stage.keep();
         return Err("cleanup_unverified");
     };
     let result = populate(stage.path());
-    if !same_dir(parent, &owner) || !same_dir(stage.path(), &key) {
+    if !same_dir(base, &stage_owner) || !same_dir(stage.path(), &key) {
         let _ = stage.keep();
         return Err("cleanup_unverified");
     }
     drop(key);
     let result = result.and_then(|()| {
+        if !same_dir(parent, &owner) {
+            return Err("destination_changed");
+        }
         renamore::rename_exclusive(stage.path(), out).map_err(|err| {
             if err.kind() == io::ErrorKind::AlreadyExists || exists(out) == Ok(true) {
                 "destination_exists"
@@ -258,7 +272,7 @@ fn transaction(out: &Path, populate: impl FnOnce(&Path) -> Check<()>) -> Check<(
     Ok(())
 }
 
-fn verify_archive(dir: &Path, expected: &Inventory, encoded: &[u8]) -> Check<()> {
+pub(crate) fn verify_archive(dir: &Path, expected: &Inventory, encoded: &[u8]) -> Check<()> {
     if !discovery::directory(dir)? || fs::read_dir(dir).map_err(io_error)?.count() != 2 {
         return Err("verification_failed");
     }
@@ -304,7 +318,7 @@ pub struct Outcome {
     status: &'static str,
     exit_code: u8,
     agent: &'static str,
-    scope: Option<&'static str>,
+    scope: Option<String>,
     verified: bool,
     file_count: usize,
     bytes: u64,
@@ -344,7 +358,7 @@ pub fn backup(
         }
         destination(&out, &source, context)?;
         let inventory = plan(agent, context, &source)?;
-        summary.scope = Some(inventory.scope);
+        summary.scope = Some(inventory.scope.clone());
         summary.file_count = inventory.files.len();
         summary.bytes = inventory.files.iter().map(|file| file.size).sum();
         if apply {

@@ -12,12 +12,14 @@ use crate::{discovery, manifest};
 
 pub(crate) type Check<T> = Result<T, &'static str>;
 
-#[derive(Debug, PartialEq, Eq, Serialize)]
+#[derive(Debug, PartialEq, Eq, Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
 pub(crate) struct Entry {
     pub path: String,
     pub size: u64,
     sha256: String,
-    executable: Option<u32>,
+    #[serde(deserialize_with = "serde::Deserialize::deserialize")]
+    pub executable: Option<u32>,
 }
 
 pub(crate) fn io_error(err: io::Error) -> &'static str {
@@ -120,6 +122,11 @@ pub(crate) fn snapshot(root: &Path, copy: Option<&Path>) -> Check<Vec<Entry>> {
     if let Some(dest) = copy {
         fs::create_dir(dest).map_err(io_error)?;
     }
+    snapshot_into(root, copy)
+}
+
+// The caller owns the fresh copy directory. Every file uses exclusive creation.
+pub(crate) fn snapshot_into(root: &Path, copy: Option<&Path>) -> Check<Vec<Entry>> {
     let mut pending = vec![PathBuf::new()];
     let mut files = Vec::new();
     let mut names = HashSet::new();

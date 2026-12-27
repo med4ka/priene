@@ -10,6 +10,7 @@ const USAGE: &str = "Usage:
   priene explain NAME [--agent AGENT | --skills-dir DIR] [--candidate DIR]
   priene compare (--from AGENT | --from-dir DIR) (--to AGENT | --to-dir DIR)
   priene backup --from AGENT --skill DIR --out NEW_DIR [--apply]
+  priene restore BACKUP_DIR --to codex [--apply]
   Options: --cwd DIR, --format text|json
   Agents: codex, claude-code, opencode, antigravity, gemini-cli, github-copilot, hermes, orca";
 
@@ -35,17 +36,18 @@ fn profile(value: &OsStr) -> Result<Agent, &'static str> {
 fn options(args: impl Iterator<Item = OsString>, command: &str) -> Result<Options, &'static str> {
     let compare = command == "compare";
     let backup = command == "backup";
+    let restore = command == "restore";
     let mut parsed = Options::default();
     let mut args = args;
     while let Some(flag) = args.next() {
-        if backup && flag == "--apply" && !parsed.apply {
+        if (backup || restore) && flag == "--apply" && !parsed.apply {
             parsed.apply = true;
             continue;
         }
         let value = args
             .next()
             .filter(|v| !v.is_empty())
-            .filter(|v| !backup || !v.as_encoded_bytes().starts_with(b"--"))
+            .filter(|v| !(backup || restore) || !v.as_encoded_bytes().starts_with(b"--"))
             .ok_or("Missing option value.")?;
         let flag = flag.to_str().ok_or("Invalid flag.")?;
         match flag {
@@ -74,7 +76,7 @@ fn options(args: impl Iterator<Item = OsString>, command: &str) -> Result<Option
             "--from-dir" if compare && parsed.from.is_none() => {
                 parsed.from = Some(Agent::Custom(value.into()));
             }
-            "--to" if compare && parsed.to.is_none() => parsed.to = Some(profile(&value)?),
+            "--to" if (compare || restore) && parsed.to.is_none() => parsed.to = Some(profile(&value)?),
             "--to-dir" if compare && parsed.to.is_none() => {
                 parsed.to = Some(Agent::Custom(value.into()));
             }
@@ -91,6 +93,7 @@ fn run() -> Result<u8, &'static str> {
         .as_deref()
         .and_then(|v| v.to_str())
         .ok_or("Missing command.")?;
+    let mut archive = None;
     let name = match command {
         "--help" | "-h" => {
             println!("{USAGE}");
@@ -101,7 +104,13 @@ fn run() -> Result<u8, &'static str> {
             Some(name.into_string().map_err(|_| "Invalid skill name.")?)
         }
         "compare" | "backup" => None,
-        _ => return Err("Expected explain, compare or backup."),
+        "restore" => {
+            let path = args.next().filter(|p| !p.is_empty() && !p.as_encoded_bytes().starts_with(b"--"))
+                .ok_or("Missing backup directory.")?;
+            archive = Some(PathBuf::from(path));
+            None
+        }
+        _ => return Err("Expected explain, compare, backup or restore."),
     };
     let opts = options(args, command)?;
     let cwd = opts.cwd.unwrap_or_else(|| PathBuf::from("."));
@@ -115,7 +124,12 @@ fn run() -> Result<u8, &'static str> {
     };
     let stdout = std::io::stdout().lock();
     let json = opts.json.unwrap_or(false);
-    let written = if command == "backup" {
+    let written = if let Some(path) = archive {
+        if opts.to != Some(Agent::Codex) {
+            return Err("Restore requires --to codex.");
+        }
+        priene::restore::restore(&context, &path, opts.apply).write(stdout, json)
+    } else if command == "backup" {
         let from = opts.from.ok_or("Missing source profile.")?;
         let skill = opts.skill.ok_or("Missing skill directory.")?;
         let out = opts.out.ok_or("Missing backup destination.")?;

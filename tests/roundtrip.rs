@@ -25,9 +25,18 @@ fn archived(agent: &str, cwd: &str, source: &str) -> Workspace {
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        fs::set_permissions(root.join("scripts/check"), fs::Permissions::from_mode(0o750)).unwrap();
+        fs::set_permissions(
+            root.join("scripts/check"),
+            fs::Permissions::from_mode(0o750),
+        )
+        .unwrap();
     }
-    w.run(&["backup", "--from", agent, "--cwd", cwd, "--skill", source, "--out", SAVED, "--apply"], 0);
+    w.run(
+        &[
+            "backup", "--from", agent, "--cwd", cwd, "--skill", source, "--out", SAVED, "--apply",
+        ],
+        0,
+    );
     fs::remove_dir_all(root).unwrap();
     w
 }
@@ -77,7 +86,10 @@ fn offline_recovery_preserves_bytes_and_preview_leaves_no_directories() {
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        let mode = fs::metadata(target.join("scripts/check")).unwrap().permissions().mode();
+        let mode = fs::metadata(target.join("scripts/check"))
+            .unwrap()
+            .permissions()
+            .mode();
         assert_eq!(mode & 0o111, 0o110);
     }
     assert!(w.explain("new", 0).contains("review/SKILL.md"));
@@ -209,7 +221,11 @@ fn links_cannot_redirect_a_restore() {
     restore(&w, true, 3);
     assert_eq!(fs::read_dir(w.0.join("standalone")).unwrap().count(), 0);
     let w = fixture();
-    link_dir(w.0.join("standalone"), w.0.join(SAVED).join("files/redirect")).unwrap();
+    link_dir(
+        w.0.join("standalone"),
+        w.0.join(SAVED).join("files/redirect"),
+    )
+    .unwrap();
     restore(&w, true, 3);
     assert!(!w.0.join("new/.agents").exists());
 }
@@ -235,7 +251,12 @@ fn parallel_recovery_has_one_winner() {
     codes.sort();
     assert_eq!(codes, [Some(0), Some(2)]);
     assert_eq!(fs::read(w.0.join(DEST).join("SKILL.md")).unwrap(), HEADER);
-    assert_eq!(fs::read_dir(w.0.join("new/.agents/skills")).unwrap().count(), 1);
+    assert_eq!(
+        fs::read_dir(w.0.join("new/.agents/skills"))
+            .unwrap()
+            .count(),
+        1
+    );
 }
 
 #[test]
@@ -243,6 +264,9 @@ fn refuses_ambiguous_or_unsupported_invocations() {
     let w = fixture();
     w.run(&["restore", SAVED, "--apply"], 64);
     w.run(&["restore", SAVED, "--to", "opencode"], 64);
-    w.run(&["restore", SAVED, "--to", "codex", "--apply", "--apply"], 64);
+    w.run(
+        &["restore", SAVED, "--to", "codex", "--apply", "--apply"],
+        64,
+    );
     w.run(&["restore", "--to", "codex"], 64);
 }
