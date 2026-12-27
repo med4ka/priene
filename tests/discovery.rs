@@ -106,7 +106,10 @@ fn standalone_folders_do_not_inherit_unrelated_ancestors() {
 fn user_skills_are_visible_from_a_project_without_creating_local_state() {
     let w = Workspace::new();
     w.skill("home");
-    assert!(w.explain("repo", 0).contains("user:/.agents/skills/review/SKILL.md"));
+    assert!(
+        w.explain("repo", 0)
+            .contains("user:/.agents/skills/review/SKILL.md")
+    );
     assert!(!w.0.join("repo/.agents").exists());
     assert!(!w.0.join("codex").exists());
 }
@@ -118,7 +121,10 @@ fn configured_codex_home_is_a_distinct_source() {
         "codex/skills/review",
         b"---\nname: review\ndescription: Test.\n---\n",
     );
-    assert!(w.explain("repo", 0).contains("codex:/skills/review/SKILL.md"));
+    assert!(
+        w.explain("repo", 0)
+            .contains("codex:/skills/review/SKILL.md")
+    );
     w.skill("repo");
     assert!(w.explain("repo", 2).contains("multiple"));
 }
@@ -127,7 +133,8 @@ fn configured_codex_home_is_a_distinct_source() {
 fn overlapping_user_and_project_paths_count_once() {
     let w = Workspace::new();
     w.skill("home");
-    w.explain("home", 0);
+    let text = w.explain("home", 0);
+    assert_eq!(text.matches("review/SKILL.md").count(), 1);
 }
 
 #[test]
@@ -137,7 +144,10 @@ fn handles_spaces_unicode_bom_and_multiline_yaml() {
         "repo/Üji kode/.agents/skills/group/review",
         b"\xef\xbb\xbf---\r\nname: 'review'\r\ndescription: >\r\n  Read changes.\r\n---\r\n\xff",
     );
-    assert!(w.explain("repo/Üji kode", 0).contains("group/review/SKILL.md"));
+    assert!(
+        w.explain("repo/Üji kode", 0)
+            .contains("group/review/SKILL.md")
+    );
 }
 
 #[test]
@@ -167,7 +177,10 @@ fn invalid_and_oversized_headers_are_incomplete() {
     let folder = "repo/.agents/skills/review";
     w.manifest(folder, b"---\nname: review\nname: other\n---\n");
     w.explain("repo", 3);
-    w.manifest(folder, format!("---\nname: {}\n---", "x".repeat(65536)).as_bytes());
+    w.manifest(
+        folder,
+        format!("---\nname: {}\n---", "x".repeat(65536)).as_bytes(),
+    );
     assert!(w.explain("repo", 3).contains("limit_reached"));
 }
 
