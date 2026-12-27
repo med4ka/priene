@@ -172,10 +172,14 @@ impl Scan<'_> {
                     self.report.skip(label, "nested_manifest");
                 }
                 if !meta.has_description {
-                    self.report.warnings.push(format!("invalid_description {label}"));
+                    self.report
+                        .warnings
+                        .push(format!("invalid_description {label}"));
                 }
                 if label.rsplit('/').next() != Some(self.name) {
-                    self.report.warnings.push(format!("directory_mismatch {label}"));
+                    self.report
+                        .warnings
+                        .push(format!("directory_mismatch {label}"));
                 }
                 self.report.matches.push(format!("{label}/SKILL.md"));
             }
@@ -202,9 +206,15 @@ pub(crate) fn scan(
         manifests: 0,
     };
     let root = boundary(&cwd, &mut scan.report);
-    let scope = if scan.report.boundary == "repo" { "repo" } else { "cwd" };
+    let scope = if scan.report.boundary == "repo" {
+        "repo"
+    } else {
+        "cwd"
+    };
     for dir in cwd.ancestors() {
-        let relative = dir.strip_prefix(&root).map_err(|_| "Invalid project root.")?;
+        let relative = dir
+            .strip_prefix(&root)
+            .map_err(|_| "Invalid project root.")?;
         let path = relative.to_string_lossy().replace('\\', "/");
         let label = if path.is_empty() {
             format!("{scope}:/.agents/skills")

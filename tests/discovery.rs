@@ -212,3 +212,71 @@ fn linked_skill_roots_are_not_followed() {
     assert!(text.contains("link_skipped"));
     assert!(!text.contains("review/SKILL.md"));
 }
+
+#[test]
+fn option_values_and_empty_locations_are_validated() {
+    let w = Workspace::new();
+    w.run(&["explain", "review", "--format", "text", "--format", "text"], 64);
+    w.run(&["explain", "review", "--agent", "codex", "--agent", "codex"], 64);
+    w.run(&["explain", "review", "--cwd", ""], 64);
+    w.run(&["explain", "review", "--agent", "other"], 64);
+    w.run(&["explain", "review", "--format", "json"], 64);
+    w.run(&["explain", "bad\nname"], 64);
+}
+
+#[test]
+fn a_query_is_not_a_path_and_cannot_disclose_the_home_directory() {
+    let w = Workspace::new();
+    let name = w.0.join("home").to_string_lossy().into_owned();
+    w.run(&["explain", &name], 64);
+}
+
+#[test]
+fn reports_the_depth_limit_instead_of_declaring_absence() {
+    let w = Workspace::new();
+    w.manifest(
+        "repo/.agents/skills/a/b/c/d/e/f/g/h/i",
+        b"---\nname: review\ndescription: Test.\n---\n",
+    );
+    assert!(w.explain("repo", 3).contains("limit_reached"));
+}
+
+#[test]
+fn warnings_do_not_discard_a_readable_name() {
+    let w = Workspace::new();
+    w.manifest("repo/.agents/skills/alias", b"---\nname: review\n---\n");
+    let report = w.explain("repo", 0);
+    assert!(report.contains("directory_mismatch"));
+    assert!(report.contains("invalid_description"));
+}
+
+#[test]
+fn an_incomplete_nested_match_is_reported_separately() {
+    let w = Workspace::new();
+    w.manifest("repo/.agents/skills/other", b"---\nname: other\n---\n");
+    w.manifest("repo/.agents/skills/other/review", b"---\nname: review\n---\n");
+    assert!(w.explain("repo", 3).contains("nested_manifest"));
+}
+
+#[cfg(unix)]
+#[test]
+fn a_control_character_in_the_working_path_cannot_reach_the_terminal() {
+    let w = Workspace::new();
+    fs::create_dir(w.0.join("repo/bad\nname")).unwrap();
+    w.explain("repo/bad\nname", 64);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_manifest_symlink_does_not_load_external_metadata() {
+    let w = Workspace::new();
+    w.skill("foreign");
+    let folder = w.0.join("repo/.agents/skills/test");
+    fs::create_dir_all(&folder).unwrap();
+    std::os::unix::fs::symlink(
+        w.0.join("foreign/.agents/skills/review/SKILL.md"),
+        folder.join("SKILL.md"),
+    )
+    .unwrap();
+    assert!(w.explain("repo", 3).contains("link_skipped"));
+}
