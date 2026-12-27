@@ -41,6 +41,8 @@ jobs:
       - name: Repeat recovery tests offline as the runner user
         if: runner.os == 'Linux'
         run: |
-          test_binary=$(find target/debug/deps -type f -name 'roundtrip-*' -executable -print -quit)
-          test -n "$test_binary"
+          set -o pipefail
+          test_binary=$(cargo test --test roundtrip --locked --offline --no-run --message-format=json |
+            jq -r 'select(.reason == "compiler-artifact" and .target.name == "roundtrip" and .executable != null) | .executable')
+          test -x "$test_binary"
           sudo unshare --net --setgid="$(id -g)" --setuid="$(id -u)" -- "$test_binary"
