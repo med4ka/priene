@@ -25,13 +25,6 @@ jobs:
         run: |
           rustc -V
           cargo -V
-      - name: Resolve backup dependencies for the first contract run
-        shell: bash
-        run: |
-          cargo tree --depth 1
-          echo BEGIN_PRIENE_LOCK
-          cat Cargo.lock
-          echo END_PRIENE_LOCK
       - name: Run CLI scenarios
         run: cargo test --tests --locked --no-fail-fast
       - name: Check formatting

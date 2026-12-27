@@ -80,7 +80,11 @@ fn explicit_backup_preserves_every_file_and_the_manifest_after_source_removal() 
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        fs::set_permissions(source.join("scripts/tool"), fs::Permissions::from_mode(0o751)).unwrap();
+        fs::set_permissions(
+            source.join("scripts/tool"),
+            fs::Permissions::from_mode(0o751),
+        )
+        .unwrap();
     }
     let report = apply(&w, SKILL, OUT, 0);
     assert_eq!(report["file_count"], 4);
@@ -97,16 +101,32 @@ fn explicit_backup_preserves_every_file_and_the_manifest_after_source_removal() 
     assert_eq!(data["files"].as_array().unwrap().len(), 4);
     assert_eq!(data["files"][0]["path"], ".hidden");
     assert_eq!(data["files"][0]["size"], 3);
-    assert_eq!(data["files"][0]["sha256"], "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+    assert_eq!(
+        data["files"][0]["sha256"],
+        "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+    );
     assert_eq!(fs::read(saved.join(".hidden")).unwrap(), b"abc");
     assert_eq!(fs::read(saved.join("SKILL.md")).unwrap(), original);
-    assert_eq!(fs::read(saved.join("scripts/tool")).unwrap(), b"do not execute");
+    assert_eq!(
+        fs::read(saved.join("scripts/tool")).unwrap(),
+        b"do not execute"
+    );
     assert_eq!(fs::read(saved.join("references/sample.bin")).unwrap(), big);
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        assert_eq!(fs::metadata(w.0.join(OUT)).unwrap().permissions().mode() & 0o077, 0);
-        assert_eq!(fs::metadata(saved.join("scripts/tool")).unwrap().permissions().mode() & 0o111, 0o111);
+        assert_eq!(
+            fs::metadata(w.0.join(OUT)).unwrap().permissions().mode() & 0o077,
+            0
+        );
+        assert_eq!(
+            fs::metadata(saved.join("scripts/tool"))
+                .unwrap()
+                .permissions()
+                .mode()
+                & 0o111,
+            0o111
+        );
         assert_eq!(data["files"][3]["executable"], 0o111);
     }
 }
@@ -124,7 +144,10 @@ fn exact_selection_preserves_project_depth_and_personal_scope() {
     let personal = "private/user-copy";
     apply(&w, "home/.agents/skills/review", personal, 0);
     let bytes = fs::read(w.0.join(personal).join("manifest.json")).unwrap();
-    assert_eq!(serde_json::from_slice::<Value>(&bytes).unwrap()["scope"], "user");
+    assert_eq!(
+        serde_json::from_slice::<Value>(&bytes).unwrap()["scope"],
+        "user"
+    );
 }
 
 #[test]
@@ -146,7 +169,13 @@ fn existing_destinations_and_unrelated_packages_are_untouched() {
 fn rejects_overlap_repositories_skill_roots_and_nonportable_names() {
     let w = workspace();
     w.skill("home");
-    for dest in ["repo/save", "repo/.agents/skills/review/save", "home/.agents/skills/save", "private/NUL.txt", "missing/out"] {
+    for dest in [
+        "repo/save",
+        "repo/.agents/skills/review/save",
+        "home/.agents/skills/save",
+        "private/NUL.txt",
+        "missing/out",
+    ] {
         apply(&w, SKILL, dest, 3);
         assert!(!w.0.join(dest).exists());
     }

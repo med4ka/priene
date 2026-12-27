@@ -54,7 +54,7 @@ pub(crate) fn directory(path: &Path) -> Result<bool, &'static str> {
     Ok(true)
 }
 
-fn boundary(cwd: &Path, report: &mut Report) -> PathBuf {
+pub(crate) fn boundary(cwd: &Path, report: &mut Report) -> PathBuf {
     for dir in cwd.ancestors() {
         match fs::symlink_metadata(dir.join(".git")) {
             Ok(meta) if !linked(&meta) && (meta.is_dir() || meta.is_file()) => {

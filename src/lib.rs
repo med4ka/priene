@@ -1,8 +1,10 @@
 //! Read-only discovery of local agent skills for a specified working directory.
 
 mod agents;
+pub mod backup;
 mod compare;
 mod discovery;
+mod integrity;
 mod manifest;
 pub mod report;
 mod resolve;
