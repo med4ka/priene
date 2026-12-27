@@ -1,5 +1,5 @@
 use std::env;
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
@@ -20,7 +20,7 @@ struct Options {
     format_set: bool,
 }
 
-fn profile(value: &OsString) -> Result<Agent, &'static str> {
+fn profile(value: &OsStr) -> Result<Agent, &'static str> {
     value
         .to_str()
         .and_then(Agent::named)
@@ -31,7 +31,10 @@ fn options(args: impl Iterator<Item = OsString>, compare: bool) -> Result<Option
     let mut parsed = Options::default();
     let mut args = args;
     while let Some(flag) = args.next() {
-        let value = args.next().filter(|v| !v.is_empty()).ok_or("Missing option value.")?;
+        let value = args
+            .next()
+            .filter(|v| !v.is_empty())
+            .ok_or("Missing option value.")?;
         let flag = flag.to_str().ok_or("Invalid flag.")?;
         match flag {
             "--cwd" if parsed.cwd.is_none() => parsed.cwd = Some(value.into()),

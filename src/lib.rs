@@ -3,14 +3,12 @@
 mod agents;
 mod compare;
 mod discovery;
+mod manifest;
 mod resolve;
 
 pub use agents::Agent;
 pub use compare::{Comparison, compare};
 pub use resolve::explain_for;
-
-mod discovery;
-mod manifest;
 
 use std::path::Path;
 
@@ -53,7 +51,11 @@ pub fn explain(
     home: Option<&Path>,
     codex_home: Option<&Path>,
 ) -> Result<Report, &'static str> {
-    let context = Context { cwd, home, codex_home };
+    let context = Context {
+        cwd,
+        home,
+        codex_home,
+    };
     explain_for(name, &Agent::Codex, &context, None)
 }
 

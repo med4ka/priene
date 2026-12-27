@@ -95,3 +95,35 @@ fn antigravity_does_not_infer_activation_of_nested_groups() {
     );
     assert!(check(&w, "antigravity", 3).contains("nested_layout"));
 }
+
+#[test]
+fn the_portable_priene_manifest_is_discoverable_without_codex_metadata() {
+    let manifest = include_bytes!("../skills/priene/SKILL.md");
+    for (agent, folder) in [
+        ("claude-code", ".claude"),
+        ("codex", ".agents"),
+        ("opencode", ".agents"),
+        ("antigravity", ".agents"),
+        ("gemini-cli", ".agents"),
+        ("github-copilot", ".agents"),
+        ("orca", ".agents"),
+        ("hermes", ".agents"),
+    ] {
+        let w = Workspace::isolated();
+        w.manifest(&format!("repo/{folder}/skills/priene"), manifest);
+        let args = ["explain", "priene", "--cwd", "repo", "--agent", agent];
+        let report = w.run(&args, 0);
+        assert!(report.contains("priene/SKILL.md"));
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_linked_candidate_cannot_extend_scope() {
+    let w = Workspace::isolated();
+    w.skill("foreign");
+    let link = w.0.join("linked");
+    std::os::unix::fs::symlink(w.0.join("foreign/.agents/skills/review"), link).unwrap();
+    let text = w.run(&["explain", "review", "--candidate", "linked"], 1);
+    assert!(text.contains("candidate link_skipped"));
+}

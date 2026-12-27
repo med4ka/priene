@@ -61,9 +61,8 @@ pub fn explain_for(
     }
     let mut inventory = discovery::scan(Some(name), agent, context)?;
     if let Some(dir) = path {
-        inventory.report.candidate = Some(
-            candidate(name, dir, agent, &inventory).unwrap_or_else(|reason| reason),
-        );
+        inventory.report.candidate =
+            Some(candidate(name, dir, agent, &inventory).unwrap_or_else(|reason| reason));
     }
     Ok(inventory.report)
 }

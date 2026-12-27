@@ -1,8 +1,8 @@
 # Priene
 
-Find missing skills and check what to keep when switching from Claude Code or OpenCode to Codex.
+Find missing skills and check what to keep when switching coding agents.
 
-The **Agent Skill** guides a read-only review of project and personal skill folders. The optional **Rust CLI** checks one name on disk without running an agent, loading skill instructions, or modifying the project.
+The **Agent Skill** guides a read-only review of project and personal skill folders. The optional **Rust CLI** checks names and compares package files without running an agent, executing scripts, or modifying the project.
 
 ## Check a skill from the terminal
 
@@ -13,7 +13,7 @@ cargo build --release --locked
 cargo run --release --locked -- explain release-notes --cwd "../my project"
 ```
 
-Run `target/release/priene` directly after building (`priene.exe` on Windows). If you omit `--cwd`, Priene starts in the current directory. It checks `.agents/skills` up to the nearest Git root, the user's `.agents/skills`, and `CODEX_HOME/skills` when configured. Outside Git it checks only the starting directory and personal roots.
+Run `target/release/priene` directly after building (`priene.exe` on Windows). If you omit `--cwd`, Priene starts in the current directory. With the default Codex profile it checks `.agents/skills` up to the nearest Git root, the user's `.agents/skills`, and `CODEX_HOME/skills` when configured. Outside Git it checks only the starting directory and personal roots.
 
 | Exit | Result | What to do |
 | --- | --- | --- |
@@ -24,6 +24,49 @@ Run `target/release/priene` directly after building (`priene.exe` on Windows). I
 | 64 | Invalid input | Run `priene --help` for syntax. |
 
 Search is case-sensitive. Links, unreadable locations and scan limits can make a result incomplete. The CLI reports filesystem evidence only. It cannot confirm plugin availability, enablement or successful execution.
+
+## Compare two collections
+
+These examples assume the built binary is on your PATH. Run them from the project you want to inspect.
+
+```sh
+priene compare --from antigravity --to codex
+priene compare --from opencode --to claude-code
+priene explain release-notes --agent gemini-cli --candidate .claude/skills/release-notes
+priene compare --from-dir "./other tool/skills" --to github-copilot
+priene explain review --skills-dir "./other tool/skills"
+```
+
+`compare` reports each source package. Reverse the direction to see target-only packages. An explicit `--from-dir`, `--to-dir` or `--skills-dir` replaces that profile's usual roots. Point it at the folder **containing** the packages. Use `--candidate` for a single package containing `SKILL.md`. The candidate does not change the search roots or exit code. Relative arguments resolve from the process directory, even with `--cwd`.
+
+| Result | Meaning |
+| --- | --- |
+| `shared` | Both inventories point to the same package directory. |
+| `identical` | Separate copies have matching relative file paths and bytes. |
+| `source_only` | No matching package was found in the target roots checked. |
+| `conflict` | Names, scopes, contents or multiple copies require review. |
+| `incomplete` | A skipped path, uncertain layout, changed file or limit prevented a conclusion. |
+
+Comparison exits with 3 for incomplete evidence, 2 for a conflict, 0 otherwise, or 64 for invalid arguments. A comparison reads local package files including hidden files. It skips links, avoids embedded Git data and compares at most 128 MiB per pair. Keep the directories stable during inspection.
+
+## Use Priene with other agents
+
+Copy the [Priene package](skills/priene) into **one** supported root so that the file is at `<root>/priene/SKILL.md`. For example, `.agents/skills/priene/SKILL.md` can serve several clients in one repository. The portable instructions live in `SKILL.md`. The optional `agents/openai.yaml` supplies Codex UI metadata.
+
+| CLI profile | Project locations inspected | Personal locations inspected |
+| --- | --- | --- |
+| [`codex`](https://learn.chatgpt.com/docs/build-skills) | `.agents/skills` | `~/.agents/skills`, configured `CODEX_HOME/skills` |
+| [`claude-code`](https://code.claude.com/docs/en/skills) | `.claude/skills` | `~/.claude/skills` |
+| [`opencode`](https://opencode.ai/docs/skills/) | `.opencode/skills`, `.agents/skills`, `.claude/skills` | `~/.config/opencode/skills`, `~/.agents/skills`, `~/.claude/skills` |
+| [`antigravity`](https://antigravity.google/docs/skills/) | `.agents/skills`, legacy `.agent/skills` | `~/.gemini/config/skills`, `~/.agents/skills` |
+| [`gemini-cli`](https://geminicli.com/docs/cli/skills/) | `.gemini/skills`, `.agents/skills` | `~/.gemini/skills`, `~/.agents/skills` |
+| [`github-copilot`](https://docs.github.com/en/copilot/concepts/customizations/agent-skills) | `.github/skills`, `.agents/skills`, `.claude/skills` | `~/.copilot/skills`, `~/.agents/skills` |
+| [`hermes`](https://hermesagent.com/docs/user-guide/features/skills) | `.hermes/skills`, `.agents/skills` | `~/.hermes/skills` |
+| [`orca`](https://orca.dev/docs/cli/skills) | `.agents/skills` | `~/.agents/skills` |
+
+The profiles inventory standard `SKILL.md` folders from the working directory up to the nearest Git root and in the user's home. They do not simulate each client's precedence rules, plugin settings, extra directories or permissions. OpenCode uses the package folder as the ID. Antigravity layouts deeper than one package level are marked for review. For Orca, `orca` covers shared folders only. Also check the profile of the agent running the session.
+
+For a different agent that can read files, ask it to read [SKILL.md](skills/priene/SKILL.md) and follow its read-only review steps. This requires access to the project. Automatic discovery depends on the client.
 
 ## Use it in Codex
 
@@ -55,7 +98,7 @@ Priene does not install, back up, restore, or delete packages. Keep the original
 
 ## Reproduce the discovery checks
 
-Run `cargo test --test discovery --locked` for the CLI integration tests. The separate client checks below exercise real clients and reference file operations.
+Run `cargo test --tests --locked` for the CLI integration tests. The separate client checks below exercise real clients and reference file operations.
 
 Run `python -B tests/baseline.py` from this repository with Python 3.10 or later. The tests use temporary directories and synthetic skills.
 

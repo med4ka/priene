@@ -109,3 +109,27 @@ fn orca_reports_shared_locations_only() {
     assert!(text.contains("shared folders only"));
     assert!(!text.contains("hidden"));
 }
+
+#[test]
+fn a_companion_missing_from_one_side_prevents_an_identical_result() {
+    let w = Workspace::isolated();
+    w.skill("repo");
+    let source = w.0.join("repo/.agents/skills/review");
+    let target = w.0.join("repo/.claude/skills/review");
+    fs::create_dir_all(&target).unwrap();
+    fs::copy(source.join("SKILL.md"), target.join("SKILL.md")).unwrap();
+    fs::write(source.join("helper.txt"), "private input").unwrap();
+    let text = compare(&w, "codex", "claude-code", 2);
+    assert!(text.contains("conflict review"));
+    assert!(!text.contains("private input"));
+}
+
+#[test]
+fn invalid_yaml_in_the_destination_does_not_prove_a_source_only_package() {
+    let w = Workspace::isolated();
+    w.skill("repo");
+    w.manifest("repo/.claude/skills/review", b"---\nname: [\n---\n");
+    let text = compare(&w, "codex", "claude-code", 3);
+    assert!(text.contains("incomplete review"));
+    assert!(text.contains("invalid_yaml"));
+}

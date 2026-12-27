@@ -174,7 +174,14 @@ impl Scan<'_> {
         }
     }
 
-    fn inspect(&mut self, path: &Path, label: &str, depth: usize, nested: bool, initial: &Metadata) {
+    fn inspect(
+        &mut self,
+        path: &Path,
+        label: &str,
+        depth: usize,
+        nested: bool,
+        initial: &Metadata,
+    ) {
         if self.manifests >= MAX_MANIFESTS {
             self.report.skip(label, "limit_reached");
             return;
@@ -206,10 +213,14 @@ impl Scan<'_> {
             self.report.skip(label, "nested_layout");
         }
         if !meta.has_description {
-            self.report.warnings.push(format!("invalid_description {label}"));
+            self.report
+                .warnings
+                .push(format!("invalid_description {label}"));
         }
         if label.rsplit('/').next() != Some(id) {
-            self.report.warnings.push(format!("directory_mismatch {label}"));
+            self.report
+                .warnings
+                .push(format!("directory_mismatch {label}"));
         }
         if self.query.is_some() {
             self.report.matches.push(format!("{label}/SKILL.md"));

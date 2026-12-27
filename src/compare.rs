@@ -80,8 +80,10 @@ fn same_contents(a: &Path, b: &Path) -> Check<bool> {
         let mut bytes = first.len();
         while bytes > 0 {
             let n = bytes.min(8192) as usize;
-            fa.read_exact(&mut buffers[0][..n]).map_err(|_| "unreadable")?;
-            fb.read_exact(&mut buffers[1][..n]).map_err(|_| "unreadable")?;
+            fa.read_exact(&mut buffers[0][..n])
+                .map_err(|_| "unreadable")?;
+            fb.read_exact(&mut buffers[1][..n])
+                .map_err(|_| "unreadable")?;
             if buffers[0][..n] != buffers[1][..n] {
                 return Ok(false);
             }
@@ -131,7 +133,11 @@ fn classify(source: &Package, targets: &[&Package], target: &Inventory) -> Check
 /// # Errors
 ///
 /// Returns a usage error for identical profiles or invalid roots.
-pub fn compare(from: &Agent, to: &Agent, context: &Context<'_>) -> Result<Comparison, &'static str> {
+pub fn compare(
+    from: &Agent,
+    to: &Agent,
+    context: &Context<'_>,
+) -> Result<Comparison, &'static str> {
     if from == to {
         return Err("Choose two different agents or directories.");
     }
@@ -147,9 +153,11 @@ pub fn compare(from: &Agent, to: &Agent, context: &Context<'_>) -> Result<Compar
         }
     }
     for package in &source.packages {
-        let matches: Vec<_> = target.packages.iter().filter(|p| {
-            p.id == package.id || p.dir.file_name() == package.dir.file_name()
-        }).collect();
+        let matches: Vec<_> = target
+            .packages
+            .iter()
+            .filter(|p| p.id == package.id || p.dir.file_name() == package.dir.file_name())
+            .collect();
         let status = classify(package, &matches, &target).unwrap_or_else(|reason| {
             warnings.push(format!("{reason} {}", package.label));
             incomplete = true;
@@ -163,6 +171,16 @@ pub fn compare(from: &Agent, to: &Agent, context: &Context<'_>) -> Result<Compar
         }
         rows.push(row);
     }
-    let code = if incomplete { 3 } else if conflict { 2 } else { 0 };
-    Ok(Comparison { rows, warnings, code })
+    let code = if incomplete {
+        3
+    } else if conflict {
+        2
+    } else {
+        0
+    };
+    Ok(Comparison {
+        rows,
+        warnings,
+        code,
+    })
 }
