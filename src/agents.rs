@@ -20,6 +20,21 @@ const SHARED: &str = ".agents/skills";
 const CLAUDE: &str = ".claude/skills";
 
 impl Agent {
+    /// Stable CLI label. Custom roots never expose their absolute location.
+    pub fn label(&self) -> &'static str {
+        match self {
+            Self::Codex => "codex",
+            Self::Claude => "claude-code",
+            Self::OpenCode => "opencode",
+            Self::Antigravity => "antigravity",
+            Self::Gemini => "gemini-cli",
+            Self::Copilot => "github-copilot",
+            Self::Hermes => "hermes",
+            Self::Orca => "orca",
+            Self::Custom(_) => "custom",
+        }
+    }
+
     /// Resolve a CLI identifier. Unknown agents require an explicit root.
     pub fn named(name: &str) -> Option<Self> {
         Some(match name {

@@ -124,7 +124,10 @@ impl Scan<'_> {
                 "read"
             }
         };
-        self.report.checked.push(format!("{label} ({state})"));
+        self.report.checked.push(crate::Checked {
+            path: label.to_owned(),
+            state,
+        });
     }
 
     fn walk(&mut self, dir: &Path, label: &str, depth: usize, nested: bool) {
@@ -222,14 +225,10 @@ impl Scan<'_> {
             self.report.skip(label, "nested_layout");
         }
         if !meta.has_description {
-            self.report
-                .warnings
-                .push(format!("invalid_description {label}"));
+            self.report.warn(label, "invalid_description");
         }
         if label.rsplit('/').next() != Some(id) {
-            self.report
-                .warnings
-                .push(format!("directory_mismatch {label}"));
+            self.report.warn(label, "directory_mismatch");
         }
         if self.query.is_some() {
             self.report.matches.push(format!("{label}/SKILL.md"));
@@ -243,7 +242,9 @@ impl Scan<'_> {
         });
     }
 
-    fn finish(self) -> Inventory {
+    fn finish(mut self) -> Inventory {
+        self.report.warnings.sort_unstable();
+        self.report.warnings.dedup();
         Inventory {
             report: self.report,
             packages: self.packages,

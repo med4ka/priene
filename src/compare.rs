@@ -6,12 +6,21 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 
 use crate::discovery::{self, Inventory, Package, Scope};
-use crate::{Agent, Context, manifest};
+use crate::{Agent, Context, Warning, manifest};
+
+/// Paths and names remain separate even when a name contains punctuation.
+#[derive(serde::Serialize)]
+pub struct Row {
+    pub status: &'static str,
+    pub name: String,
+    pub source: String,
+    pub targets: Vec<String>,
+}
 
 /// A line per source package plus warnings from both discovery profiles.
 pub struct Comparison {
-    pub rows: Vec<String>,
-    pub warnings: Vec<String>,
+    pub rows: Vec<Row>,
+    pub warnings: Vec<Warning>,
     pub code: u8,
 }
 
@@ -153,11 +162,6 @@ pub fn compare(
     let mut conflict = false;
     let mut rows = Vec::new();
     let mut warnings = Vec::new();
-    for (side, inv) in [("source", &source), ("target", &target)] {
-        for warning in &inv.report.warnings {
-            warnings.push(format!("{side} {warning}"));
-        }
-    }
     let mut counts = BTreeMap::new();
     for package in &source.packages {
         *counts.entry(&package.id).or_insert(0) += 1;
@@ -170,18 +174,29 @@ pub fn compare(
             .filter(|p| p.id == package.id || p.dir.file_name() == package.dir.file_name())
             .collect();
         let status = classify(package, ambiguous, &matches, &target).unwrap_or_else(|reason| {
-            warnings.push(format!("{reason} {}", package.label));
+            warnings.push(Warning {
+                side: Some("comparison"),
+                path: package.label.clone(),
+                reason,
+            });
             incomplete = true;
             "incomplete"
         });
         conflict |= status == "conflict";
-        let mut row = format!("{status} {}  {}", package.id, package.label);
-        for other in matches {
-            row.push_str(" -> ");
-            row.push_str(&other.label);
-        }
-        rows.push(row);
+        rows.push(Row {
+            status,
+            name: package.id.clone(),
+            source: package.label.clone(),
+            targets: matches.into_iter().map(|p| p.label.clone()).collect(),
+        });
     }
+    for (side, report) in [("source", source.report), ("target", target.report)] {
+        for mut warning in report.warnings {
+            warning.side = Some(side);
+            warnings.push(warning);
+        }
+    }
+    warnings.sort_unstable();
     let code = if incomplete {
         3
     } else if conflict {

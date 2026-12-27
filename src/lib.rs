@@ -4,21 +4,40 @@ mod agents;
 mod compare;
 mod discovery;
 mod manifest;
+pub mod report;
 mod resolve;
 
 pub use agents::Agent;
-pub use compare::{Comparison, compare};
+pub use compare::{Comparison, Row, compare};
 pub use resolve::explain_for;
 
 use std::path::Path;
+
+use serde::Serialize;
+
+/// A root inspected by discovery, identified relative to its scope.
+#[derive(Serialize)]
+pub struct Checked {
+    pub path: String,
+    pub state: &'static str,
+}
+
+/// A machine-readable diagnostic without OS messages or absolute paths.
+#[derive(Serialize, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Warning {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub side: Option<&'static str>,
+    pub path: String,
+    pub reason: &'static str,
+}
 
 /// A point-in-time view of the locations checked, with paths relative to their scope.
 #[derive(Default)]
 pub struct Report {
     pub boundary: &'static str,
-    pub checked: Vec<String>,
+    pub checked: Vec<Checked>,
     pub matches: Vec<String>,
-    pub warnings: Vec<String>,
+    pub warnings: Vec<Warning>,
     pub incomplete: bool,
     pub candidate: Option<&'static str>,
 }
@@ -34,9 +53,17 @@ impl Report {
         }
     }
 
-    fn skip(&mut self, label: &str, reason: &str) {
+    fn warn(&mut self, label: &str, reason: &'static str) {
+        self.warnings.push(Warning {
+            side: None,
+            path: label.to_owned(),
+            reason,
+        });
+    }
+
+    fn skip(&mut self, label: &str, reason: &'static str) {
         self.incomplete = true;
-        self.warnings.push(format!("{reason} {label}"));
+        self.warn(label, reason);
     }
 }
 

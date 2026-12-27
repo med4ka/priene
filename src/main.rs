@@ -3,12 +3,13 @@ use std::ffi::{OsStr, OsString};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
+use priene::report::Document;
 use priene::{Agent, Context};
 
 const USAGE: &str = "Usage:
   priene explain NAME [--agent AGENT | --skills-dir DIR] [--candidate DIR]
   priene compare (--from AGENT | --from-dir DIR) (--to AGENT | --to-dir DIR)
-  Options: --cwd DIR, --format text
+  Options: --cwd DIR, --format text|json
   Agents: codex, claude-code, opencode, antigravity, gemini-cli, github-copilot, hermes, orca";
 
 #[derive(Default)]
@@ -17,7 +18,7 @@ struct Options {
     from: Option<Agent>,
     to: Option<Agent>,
     candidate: Option<PathBuf>,
-    format_set: bool,
+    json: Option<bool>,
 }
 
 fn profile(value: &OsStr) -> Result<Agent, &'static str> {
@@ -38,7 +39,13 @@ fn options(args: impl Iterator<Item = OsString>, compare: bool) -> Result<Option
         let flag = flag.to_str().ok_or("Invalid flag.")?;
         match flag {
             "--cwd" if parsed.cwd.is_none() => parsed.cwd = Some(value.into()),
-            "--format" if !parsed.format_set && value == "text" => parsed.format_set = true,
+            "--format" if parsed.json.is_none() => {
+                parsed.json = Some(match value.to_str() {
+                    Some("json") => true,
+                    Some("text") => false,
+                    _ => return Err("Expected text or json."),
+                });
+            }
             "--candidate" if !compare && parsed.candidate.is_none() => {
                 parsed.candidate = Some(value.into());
             }
@@ -85,56 +92,27 @@ fn run() -> Result<u8, &'static str> {
         home: home.as_deref(),
         codex_home: codex_home.as_deref(),
     };
-    let orca = opts.from == Some(Agent::Orca) || opts.to == Some(Agent::Orca);
-    let code = if let Some(name) = name {
+    let document = if let Some(name) = name {
         if name.starts_with('-') {
             return Err("Expected a skill name before options.");
         }
         let agent = opts.from.unwrap_or(Agent::Codex);
-        let report = priene::explain_for(&name, &agent, &context, opts.candidate.as_deref())?;
-        let (status, code) = report.outcome();
-        println!("{status}: {name} ({})", report.boundary);
-        for root in report.checked {
-            println!("  checked {root}");
-        }
-        for path in report.matches {
-            println!("  match {path}");
-        }
-        for issue in report.warnings {
-            println!("  warning {issue}");
-        }
-        if let Some(reason) = report.candidate {
-            println!("  candidate {reason}");
-        }
-        let next = match (report.candidate, code) {
-            (Some("outside_scope"), _) => "Check the project folder that owns the candidate.",
-            (Some("name_mismatch"), _) => "Check the candidate's name and client-specific ID.",
-            (_, 0) => "Check the skill picker in the same working directory.",
-            (_, 1) => "Check the exact name in SKILL.md and the project you opened.",
-            (_, 2) => "Compare the listed copies before changing either one.",
-            _ => "Resolve the warnings and repeat the search.",
-        };
-        println!("{next}");
-        code
+        let candidate = opts.candidate.as_deref();
+        let report = priene::explain_for(&name, &agent, &context, candidate)?;
+        Document::explain(&agent, name, &cwd, candidate, report)
     } else {
         let from = opts.from.ok_or("Missing source profile.")?;
         let to = opts.to.ok_or("Missing target profile.")?;
         let result = priene::compare(&from, &to, &context)?;
-        println!("Source packages: {}", result.rows.len());
-        for row in result.rows {
-            println!("  {row}");
-        }
-        for issue in result.warnings {
-            println!("  warning {issue}");
-        }
-        println!("Preserve local edits and review conflicts before moving any packages.");
-        result.code
+        Document::compare(&from, &to, result)
     };
-    if orca {
-        println!("Orca: shared folders only. Check the selected host agent separately.");
+    match document.write(std::io::stdout().lock(), opts.json.unwrap_or(false)) {
+        Ok(code) => Ok(code),
+        Err(_) => {
+            eprintln!("Could not write the complete report.");
+            Ok(70)
+        }
     }
-    println!("Local files only. Client activation and plugin sources were not checked.");
-    Ok(code)
 }
 
 fn main() -> ExitCode {
