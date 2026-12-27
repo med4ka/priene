@@ -1,0 +1,13 @@
+# Working notes stay local. The skill manifest is part of the package.
+*.md
+!README.md
+!skills/priene/SKILL.md
+
+/target/
+__pycache__/
+*.py[cod]
+.venv/
+.env
+.env.*
+.DS_Store
+Thumbs.db
