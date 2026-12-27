@@ -1,0 +1,37 @@
+name: Discovery checks
+
+on:
+  push:
+    branches: [feature/discovery, main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check toolchain
+        run: |
+          rustc -V
+          cargo -V
+      - name: Run discovery scenarios
+        run: cargo test --test discovery --locked
+      - name: Check formatting
+        if: always()
+        run: cargo fmt --check
+      - name: Lint all targets
+        if: always()
+        run: cargo clippy --all-targets --all-features --locked -- -D warnings
+      - name: Run full Rust suite
+        run: cargo test --all-targets --locked
