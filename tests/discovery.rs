@@ -165,7 +165,7 @@ fn option_values_and_empty_locations_are_validated() {
     );
     w.run(&["explain", "review", "--cwd", ""], 64);
     w.run(&["explain", "review", "--agent", "other"], 64);
-    w.run(&["explain", "review", "--format", "json"], 64);
+    w.run(&["explain", "review", "--format", "xml"], 64);
     w.run(&["explain", "bad\nname"], 64);
 }
 

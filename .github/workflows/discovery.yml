@@ -2,7 +2,7 @@ name: Discovery checks
 
 on:
   push:
-    branches: [feature/discovery, feature/3-agent-portability, main]
+    branches: [feature/discovery, feature/3-agent-portability, feature/4-skill-reports, main]
   pull_request:
     branches: [main]
 
