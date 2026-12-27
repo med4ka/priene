@@ -3,7 +3,7 @@ use std::fs::{self, Metadata};
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
-use crate::{Report, manifest};
+use crate::{Agent, Context, Report, manifest};
 
 const MAX_DEPTH: usize = 8;
 const MAX_ENTRIES: usize = 10_000;
@@ -38,7 +38,7 @@ fn local(path: &Path) -> bool {
 }
 
 // Check intermediate components too. An ordinary final folder may sit below a link.
-fn directory(path: &Path) -> Result<bool, &'static str> {
+pub(crate) fn directory(path: &Path) -> Result<bool, &'static str> {
     if !local(path) {
         return Err("unsupported_path");
     }
@@ -72,8 +72,23 @@ fn boundary(cwd: &Path, report: &mut Report) -> PathBuf {
     cwd.to_owned()
 }
 
+pub(crate) struct Package {
+    pub id: String,
+    pub dir: PathBuf,
+    pub label: String,
+    pub personal: bool,
+    pub partial: bool,
+}
+
+pub(crate) struct Inventory {
+    pub report: Report,
+    pub packages: Vec<Package>,
+}
+
 struct Scan<'a> {
-    name: &'a str,
+    agent: &'a Agent,
+    query: Option<&'a str>,
+    packages: Vec<Package>,
     report: Report,
     roots: HashSet<PathBuf>,
     entries: usize,
@@ -131,7 +146,7 @@ impl Scan<'_> {
             } else if filename == "SKILL.md" {
                 has_manifest = true;
                 if meta.is_file() {
-                    self.inspect(&path, label, nested, &meta);
+                    self.inspect(&path, label, depth, nested, &meta);
                 } else {
                     self.report.skip(label, "invalid_manifest");
                 }
@@ -159,55 +174,94 @@ impl Scan<'_> {
         }
     }
 
-    fn inspect(&mut self, path: &Path, label: &str, nested: bool, initial: &Metadata) {
+    fn inspect(&mut self, path: &Path, label: &str, depth: usize, nested: bool, initial: &Metadata) {
         if self.manifests >= MAX_MANIFESTS {
             self.report.skip(label, "limit_reached");
             return;
         }
         self.manifests += 1;
-        match manifest::read(path, initial) {
-            Err(reason) => self.report.skip(label, reason),
-            Ok(meta) if meta.name == self.name => {
-                if nested {
-                    self.report.skip(label, "nested_manifest");
-                }
-                if !meta.has_description {
-                    self.report
-                        .warnings
-                        .push(format!("invalid_description {label}"));
-                }
-                if label.rsplit('/').next() != Some(self.name) {
-                    self.report
-                        .warnings
-                        .push(format!("directory_mismatch {label}"));
-                }
-                self.report.matches.push(format!("{label}/SKILL.md"));
+        let meta = match manifest::read(path, initial) {
+            Ok(meta) => meta,
+            Err(reason) => {
+                self.report.skip(label, reason);
+                return;
             }
-            Ok(_) => {}
+        };
+        let Some(dir) = path.parent() else {
+            return;
+        };
+        let Some(id) = self.agent.id(dir, &meta.name) else {
+            self.report.skip(label, "invalid_name");
+            return;
+        };
+        if self.query.is_some_and(|query| query != id) {
+            return;
+        }
+        // A versioned or grouped Antigravity package requires client-specific
+        // selection. Its presence alone cannot confirm which version is visible.
+        let uncertain = matches!(self.agent, Agent::Antigravity) && depth != 1;
+        if nested {
+            self.report.skip(label, "nested_manifest");
+        } else if uncertain {
+            self.report.skip(label, "nested_layout");
+        }
+        if !meta.has_description {
+            self.report.warnings.push(format!("invalid_description {label}"));
+        }
+        if label.rsplit('/').next() != Some(id) {
+            self.report.warnings.push(format!("directory_mismatch {label}"));
+        }
+        if self.query.is_some() {
+            self.report.matches.push(format!("{label}/SKILL.md"));
+        }
+        self.packages.push(Package {
+            id: id.to_owned(),
+            dir: dir.to_owned(),
+            label: label.to_owned(),
+            personal: label.starts_with("user:/") || label.starts_with("codex:/"),
+            partial: nested || uncertain,
+        });
+    }
+
+    fn finish(self) -> Inventory {
+        Inventory {
+            report: self.report,
+            packages: self.packages,
         }
     }
 }
 
 pub(crate) fn scan(
-    name: &str,
-    cwd: &Path,
-    home: Option<&Path>,
-    codex_home: Option<&Path>,
-) -> Result<Report, &'static str> {
-    let cwd = std::path::absolute(cwd).map_err(|_| "Invalid working directory.")?;
+    query: Option<&str>,
+    agent: &Agent,
+    context: &Context<'_>,
+) -> Result<Inventory, &'static str> {
+    let mut scan = Scan {
+        agent,
+        query,
+        packages: Vec::new(),
+        report: Report::default(),
+        roots: HashSet::new(),
+        entries: 0,
+        manifests: 0,
+    };
+    if let Agent::Custom(path) = agent {
+        let root = std::path::absolute(path).map_err(|_| "Invalid skills directory.")?;
+        if path.as_os_str().is_empty() || !matches!(directory(&root), Ok(true)) {
+            return Err("Expected an existing local skills directory without links.");
+        }
+        scan.report.boundary = "custom";
+        scan.root(root, "custom:");
+        return Ok(scan.finish());
+    }
+
+    let cwd = std::path::absolute(context.cwd).map_err(|_| "Invalid working directory.")?;
     if cwd.to_string_lossy().chars().any(char::is_control) {
         return Err("Unexpected control character in the working directory.");
     }
     if !matches!(directory(&cwd), Ok(true)) {
         return Err("Expected an existing local working directory without links.");
     }
-    let mut scan = Scan {
-        name,
-        report: Report::default(),
-        roots: HashSet::new(),
-        entries: 0,
-        manifests: 0,
-    };
     let root = boundary(&cwd, &mut scan.report);
     let scope = if scan.report.boundary == "repo" {
         "repo"
@@ -219,23 +273,29 @@ pub(crate) fn scan(
             .strip_prefix(&root)
             .map_err(|_| "Invalid project root.")?;
         let path = relative.to_string_lossy().replace('\\', "/");
-        let label = if path.is_empty() {
-            format!("{scope}:/.agents/skills")
+        let prefix = if path.is_empty() {
+            format!("{scope}:")
         } else {
-            format!("{scope}:/{path}/.agents/skills")
+            format!("{scope}:/{path}")
         };
-        scan.root(dir.join(".agents/skills"), &label);
+        for location in agent.project() {
+            scan.root(dir.join(location), &format!("{prefix}/{location}"));
+        }
         if dir == root {
             break;
         }
     }
-    if let Some(home) = home.filter(|dir| !dir.as_os_str().is_empty()) {
-        scan.root(home.join(".agents/skills"), "user:/.agents/skills");
+    if let Some(home) = context.home.filter(|dir| !dir.as_os_str().is_empty()) {
+        for location in agent.personal() {
+            scan.root(home.join(location), &format!("user:/{location}"));
+        }
     } else {
         scan.report.skip("user:/", "unknown_home");
     }
-    if let Some(home) = codex_home.filter(|dir| !dir.as_os_str().is_empty()) {
-        scan.root(home.join("skills"), "codex:/skills");
+    if matches!(agent, Agent::Codex) {
+        if let Some(home) = context.codex_home.filter(|dir| !dir.as_os_str().is_empty()) {
+            scan.root(home.join("skills"), "codex:/skills");
+        }
     }
-    Ok(scan.report)
+    Ok(scan.finish())
 }

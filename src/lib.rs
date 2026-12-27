@@ -1,4 +1,13 @@
-//! Read-only discovery of local Codex skills for a specified working directory.
+//! Read-only discovery of local agent skills for a specified working directory.
+
+mod agents;
+mod compare;
+mod discovery;
+mod resolve;
+
+pub use agents::Agent;
+pub use compare::{Comparison, compare};
+pub use resolve::explain_for;
 
 mod discovery;
 mod manifest;
@@ -13,6 +22,7 @@ pub struct Report {
     pub matches: Vec<String>,
     pub warnings: Vec<String>,
     pub incomplete: bool,
+    pub candidate: Option<&'static str>,
 }
 
 impl Report {
@@ -43,8 +53,17 @@ pub fn explain(
     home: Option<&Path>,
     codex_home: Option<&Path>,
 ) -> Result<Report, &'static str> {
-    if name.trim().is_empty() || name.contains(['/', '\\']) || name.chars().any(char::is_control) {
-        return Err("Expected a skill name without paths or control characters.");
-    }
-    discovery::scan(name, cwd, home, codex_home)
+    let context = Context { cwd, home, codex_home };
+    explain_for(name, &Agent::Codex, &context, None)
+}
+
+/// Paths supplied by the caller so isolated scans never need to change process state.
+pub struct Context<'a> {
+    pub cwd: &'a Path,
+    pub home: Option<&'a Path>,
+    pub codex_home: Option<&'a Path>,
+}
+
+fn valid_name(name: &str) -> bool {
+    !name.trim().is_empty() && !name.contains(['/', '\\']) && !name.chars().any(char::is_control)
 }

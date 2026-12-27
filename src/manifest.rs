@@ -1,6 +1,6 @@
 //! Read the YAML header without interpreting any of the skill's instructions.
 
-use std::fs::{self, Metadata, OpenOptions};
+use std::fs::{self, File, Metadata, OpenOptions};
 use std::io::{BufRead, BufReader, Read};
 use std::path::Path;
 
@@ -15,7 +15,7 @@ pub(crate) struct Manifest {
     pub has_description: bool,
 }
 
-fn unchanged(before: &Metadata, after: &Metadata) -> bool {
+pub(crate) fn unchanged(before: &Metadata, after: &Metadata) -> bool {
     #[cfg(unix)]
     {
         use std::os::unix::fs::MetadataExt;
@@ -29,7 +29,7 @@ fn unchanged(before: &Metadata, after: &Metadata) -> bool {
         && before.modified().ok() == after.modified().ok()
 }
 
-pub(crate) fn read(path: &Path, initial: &Metadata) -> Result<Manifest, &'static str> {
+pub(crate) fn open_checked(path: &Path, initial: &Metadata) -> Result<File, &'static str> {
     let mut options = OpenOptions::new();
     options.read(true);
     #[cfg(unix)]
@@ -49,6 +49,11 @@ pub(crate) fn read(path: &Path, initial: &Metadata) -> Result<Manifest, &'static
     if !unchanged(initial, &opened) {
         return Err("changed_during_read");
     }
+    Ok(file)
+}
+
+pub(crate) fn read(path: &Path, initial: &Metadata) -> Result<Manifest, &'static str> {
+    let file = open_checked(path, initial)?;
     let mut reader = BufReader::new(file.take(MAX_HEADER + 1));
     let mut bytes = Vec::new();
     let mut start = 0;
@@ -76,7 +81,7 @@ pub(crate) fn read(path: &Path, initial: &Metadata) -> Result<Manifest, &'static
     };
 
     let final_meta = fs::symlink_metadata(path).map_err(|_| "changed_during_read")?;
-    if !unchanged(&opened, &final_meta) {
+    if !unchanged(initial, &final_meta) {
         return Err("changed_during_read");
     }
     let data: Value = yaml_serde::from_slice(header).map_err(|_| "invalid_yaml")?;
@@ -86,7 +91,7 @@ pub(crate) fn read(path: &Path, initial: &Metadata) -> Result<Manifest, &'static
             .filter(|value| !value.trim().is_empty())
     };
     Ok(Manifest {
-        name: field("name").ok_or("invalid_name")?.to_owned(),
+        name: field("name").unwrap_or_default().to_owned(),
         has_description: field("description").is_some(),
     })
 }

@@ -3,7 +3,10 @@ pub mod common;
 use common::Workspace;
 
 fn check(w: &Workspace, agent: &str, code: i32) -> String {
-    w.run(&["explain", "review", "--cwd", "repo", "--agent", agent], code)
+    w.run(
+        &["explain", "review", "--cwd", "repo", "--agent", agent],
+        code,
+    )
 }
 
 #[test]
@@ -41,7 +44,12 @@ fn opencode_uses_the_directory_id_over_the_display_name() {
 fn a_candidate_is_evidence_without_becoming_a_search_root() {
     let w = Workspace::isolated();
     w.skill("repo");
-    let args = ["explain", "review", "--candidate", "repo/.agents/skills/review"];
+    let args = [
+        "explain",
+        "review",
+        "--candidate",
+        "repo/.agents/skills/review",
+    ];
     assert!(w.run(&args, 1).contains("outside_scope"));
     let mut inside = args.to_vec();
     inside.extend(["--cwd", "repo"]);
@@ -56,7 +64,10 @@ fn candidate_status_is_separate_from_the_search() {
     w.skill("home");
     let args = ["explain", "review", "--candidate", "standalone"];
     assert!(w.run(&args, 0).contains("missing"));
-    w.manifest("standalone", b"---\nname: other\ndescription: review\n---\n");
+    w.manifest(
+        "standalone",
+        b"---\nname: other\ndescription: review\n---\n",
+    );
     assert!(w.run(&args, 0).contains("name_mismatch"));
     w.manifest("standalone", b"not a manifest");
     assert!(w.run(&args, 0).contains("invalid_header"));

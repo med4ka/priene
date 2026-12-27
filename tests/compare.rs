@@ -10,7 +10,10 @@ fn package(w: &Workspace, folder: &str, name: &str) {
 }
 
 fn compare(w: &Workspace, from: &str, to: &str, code: i32) -> String {
-    w.run(&["compare", "--from", from, "--to", to, "--cwd", "repo"], code)
+    w.run(
+        &["compare", "--from", from, "--to", to, "--cwd", "repo"],
+        code,
+    )
 }
 
 #[test]
@@ -74,7 +77,13 @@ fn supports_unregistered_tools_through_explicit_roots() {
     package(&w, "custom agent/skills", "migrate");
     fs::create_dir(w.0.join("other")).unwrap();
     let text = w.run(
-        &["compare", "--from-dir", "custom agent/skills", "--to-dir", "other"],
+        &[
+            "compare",
+            "--from-dir",
+            "custom agent/skills",
+            "--to-dir",
+            "other",
+        ],
         0,
     );
     assert!(text.contains("source_only migrate"));
