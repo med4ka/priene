@@ -1,0 +1,58 @@
+name: Priene CI
+
+on:
+  push:
+    branches: [main, 'feature/**']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  regression:
+    uses: ./.github/workflows/discovery.yml
+
+  release:
+    name: Release checks (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check measurement protocol
+        run: python -B tests/test_release.py
+      - name: Build locked release
+        run: |
+          rustc -Vv
+          cargo -V
+          python --version
+          cargo build --release --locked
+      - name: Inventory dependency licenses
+        shell: bash
+        run: |
+          set -o pipefail
+          cargo metadata --locked --format-version 1 |
+            python -c "import sys,json; packages=json.load(sys.stdin)['packages']; [print('LICENSE',p['name'],p['version'],p['license'] or p['license_file'] or 'UNDECLARED') for p in packages]"
+      - name: Measure the isolated Windows binary
+        if: runner.os == 'Windows'
+        run: |
+          Get-CimInstance Win32_Processor | Select-Object Name, NumberOfLogicalProcessors | Format-List
+          Get-CimInstance Win32_ComputerSystem | Select-Object TotalPhysicalMemory | Format-List
+          Get-PhysicalDisk | Select-Object FriendlyName, MediaType | Format-List
+          python -B tests/release_check.py
+      - name: Measure the isolated Linux binary without networking
+        if: runner.os == 'Linux'
+        run: |
+          grep -m1 'model name' /proc/cpuinfo
+          grep MemTotal /proc/meminfo
+          nproc
+          lsblk -d -o NAME,ROTA,MODEL
+          ldd target/release/priene
+          sudo unshare --net --setgid="$(id -g)" --setuid="$(id -u)" -- "$(command -v python3)" -B tests/release_check.py
