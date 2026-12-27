@@ -5,7 +5,7 @@ use std::fs::{self, Metadata};
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
-use crate::discovery::{self, Inventory, Package};
+use crate::discovery::{self, Inventory, Package, Scope};
 use crate::{Agent, Context, manifest};
 
 /// A line per source package plus warnings from both discovery profiles.
@@ -99,11 +99,16 @@ fn same_contents(a: &Path, b: &Path) -> Check<bool> {
     Ok(true)
 }
 
-fn classify(source: &Package, targets: &[&Package], target: &Inventory) -> Check<&'static str> {
+fn classify(
+    source: &Package,
+    ambiguous: bool,
+    targets: &[&Package],
+    target: &Inventory,
+) -> Check<&'static str> {
     if source.partial || targets.iter().any(|p| p.partial) {
         return Err("uncertain_layout");
     }
-    if targets.len() > 1 {
+    if ambiguous || targets.len() > 1 {
         return Ok("conflict");
     }
     let Some(other) = targets.first() else {
@@ -113,7 +118,8 @@ fn classify(source: &Package, targets: &[&Package], target: &Inventory) -> Check
             Ok("source_only")
         };
     };
-    if source.id != other.id || source.personal != other.personal {
+    let known_scopes = source.scope != Scope::Explicit && other.scope != Scope::Explicit;
+    if source.id != other.id || (known_scopes && source.scope != other.scope) {
         return Ok("conflict");
     }
     let a = fs::canonicalize(&source.dir).map_err(|_| "unreadable")?;
@@ -152,13 +158,18 @@ pub fn compare(
             warnings.push(format!("{side} {warning}"));
         }
     }
+    let mut counts = BTreeMap::new();
     for package in &source.packages {
+        *counts.entry(&package.id).or_insert(0) += 1;
+    }
+    for package in &source.packages {
+        let ambiguous = counts[&package.id] > 1;
         let matches: Vec<_> = target
             .packages
             .iter()
             .filter(|p| p.id == package.id || p.dir.file_name() == package.dir.file_name())
             .collect();
-        let status = classify(package, &matches, &target).unwrap_or_else(|reason| {
+        let status = classify(package, ambiguous, &matches, &target).unwrap_or_else(|reason| {
             warnings.push(format!("{reason} {}", package.label));
             incomplete = true;
             "incomplete"

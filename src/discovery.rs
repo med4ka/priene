@@ -72,11 +72,19 @@ fn boundary(cwd: &Path, report: &mut Report) -> PathBuf {
     cwd.to_owned()
 }
 
+/// Project depth is measured from the same Git boundary on both sides.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Scope {
+    Project(usize),
+    Personal,
+    Explicit,
+}
+
 pub(crate) struct Package {
     pub id: String,
     pub dir: PathBuf,
     pub label: String,
-    pub personal: bool,
+    pub scope: Scope,
     pub partial: bool,
 }
 
@@ -86,6 +94,7 @@ pub(crate) struct Inventory {
 }
 
 struct Scan<'a> {
+    scope: Scope,
     agent: &'a Agent,
     query: Option<&'a str>,
     packages: Vec<Package>,
@@ -229,7 +238,7 @@ impl Scan<'_> {
             id: id.to_owned(),
             dir: dir.to_owned(),
             label: label.to_owned(),
-            personal: label.starts_with("user:/") || label.starts_with("codex:/"),
+            scope: self.scope,
             partial: nested || uncertain,
         });
     }
@@ -248,6 +257,7 @@ pub(crate) fn scan(
     context: &Context<'_>,
 ) -> Result<Inventory, &'static str> {
     let mut scan = Scan {
+        scope: Scope::Explicit,
         agent,
         query,
         packages: Vec::new(),
@@ -289,6 +299,7 @@ pub(crate) fn scan(
         } else {
             format!("{scope}:/{path}")
         };
+        scan.scope = Scope::Project(relative.components().count());
         for location in agent.project() {
             scan.root(dir.join(location), &format!("{prefix}/{location}"));
         }
@@ -296,6 +307,7 @@ pub(crate) fn scan(
             break;
         }
     }
+    scan.scope = Scope::Personal;
     if let Some(home) = context.home.filter(|dir| !dir.as_os_str().is_empty()) {
         for location in agent.personal() {
             scan.root(home.join(location), &format!("user:/{location}"));

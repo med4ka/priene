@@ -44,10 +44,12 @@ priene explain review --skills-dir "./other tool/skills"
 | `shared` | Both inventories point to the same package directory. |
 | `identical` | Separate copies have matching relative file paths and bytes. |
 | `source_only` | No matching package was found in the target roots checked. |
-| `conflict` | Names, scopes, contents or multiple copies require review. |
+| `conflict` | Names, project depths, personal scopes, contents or multiple copies on either side require review. |
 | `incomplete` | A skipped path, uncertain layout, changed file or limit prevented a conclusion. |
 
-Comparison exits with 3 for incomplete evidence, 2 for a conflict, 0 otherwise, or 64 for invalid arguments. A comparison reads local package files including hidden files. It skips links, avoids embedded Git data and compares at most 128 MiB per pair. Keep the directories stable during inspection.
+Comparison exits with 3 for incomplete evidence, 2 for a conflict, 0 otherwise, or 64 for invalid arguments. For explicit directories, check the intended project or personal scope yourself. Priene compares files without inferring scope from a custom path.
+
+A comparison reads local package files including hidden files. It skips links, avoids embedded Git data and compares at most 128 MiB per pair. Keep the directories stable during inspection.
 
 ## Use Priene with other agents
 

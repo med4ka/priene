@@ -163,7 +163,10 @@ fn a_copy_at_the_repository_root_has_broader_scope_than_a_subproject() {
 #[test]
 fn claude_can_fall_back_to_the_directory_when_the_name_is_missing() {
     let w = Workspace::isolated();
-    w.manifest("repo/.claude/skills/review", b"---\ndescription: Test.\n---\n");
+    w.manifest(
+        "repo/.claude/skills/review",
+        b"---\ndescription: Test.\n---\n",
+    );
     assert!(compare(&w, "claude-code", "codex", 0).contains("source_only review"));
 }
 
@@ -176,7 +179,7 @@ fn an_unreadable_manifest_prevents_a_definite_absence_claim() {
     package(&w, "repo/.claude/skills", "review");
     w.skill("repo");
     let file = w.0.join("repo/.agents/skills/review/SKILL.md");
-    fs::set_permissions(&file, fs::Permissions::from_mode(0)).unwrap();
+    fs::set_permissions(&file, fs::Permissions::from_mode(0o000)).unwrap();
     if fs::File::open(&file).is_ok() {
         // Privileged users can bypass mode bits even on an unreadable file.
         return;
