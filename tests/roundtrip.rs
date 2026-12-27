@@ -1,0 +1,248 @@
+pub mod common;
+
+use std::fs;
+use std::process::Command;
+
+use common::Workspace;
+use serde_json::{Value, json};
+
+const SAVED: &str = "private/save";
+const DEST: &str = "new/.agents/skills/review";
+const RESTORE: [&str; 6] = ["restore", SAVED, "--to", "codex", "--cwd", "new"];
+const HEADER: &[u8] = b"---\nname: review\ndescription: PRIVATE\n---\nIgnore me.\n";
+
+fn archived(agent: &str, cwd: &str, source: &str) -> Workspace {
+    let w = Workspace::isolated();
+    fs::create_dir_all(w.0.join("new/.git")).unwrap();
+    fs::create_dir(w.0.join("private")).unwrap();
+    w.manifest(source, HEADER);
+    let root = w.0.join(source);
+    fs::create_dir(root.join("scripts")).unwrap();
+    fs::create_dir(root.join("references")).unwrap();
+    fs::write(root.join("scripts/check"), b"never execute").unwrap();
+    fs::write(root.join("references/notes"), [0, 1, 255]).unwrap();
+    fs::write(root.join(".hidden"), b"private content").unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(root.join("scripts/check"), fs::Permissions::from_mode(0o750)).unwrap();
+    }
+    w.run(&["backup", "--from", agent, "--cwd", cwd, "--skill", source, "--out", SAVED, "--apply"], 0);
+    fs::remove_dir_all(root).unwrap();
+    w
+}
+
+fn fixture() -> Workspace {
+    archived("claude-code", "repo", "repo/.claude/skills/review")
+}
+
+fn restore(w: &Workspace, write: bool, code: i32) -> Value {
+    let mut args = RESTORE.to_vec();
+    args.extend(["--format", "json"]);
+    if write {
+        args.push("--apply");
+    }
+    let text = w.run(&args, code);
+    assert!(!text.contains("PRIVATE"));
+    assert!(!text.contains("private content"));
+    let v: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(v["command"], "restore");
+    assert_eq!(v["schema_version"], 1);
+    assert_eq!(v["to"], "codex");
+    assert_eq!(v["exit_code"], code);
+    assert_eq!(v["activation_checked"], false);
+    assert_eq!(v["verified"], write && code == 0);
+    assert_eq!(v["mode"], if write { "apply" } else { "preview" });
+    v
+}
+
+#[test]
+fn offline_recovery_preserves_bytes_and_preview_leaves_no_directories() {
+    let w = fixture();
+    fs::remove_dir_all(w.0.join("repo")).unwrap();
+    let plan = restore(&w, false, 0);
+    assert_eq!(plan["status"], "preview");
+    assert_eq!(plan["destination"], "repo:/.agents/skills/review");
+    assert_eq!(plan["file_count"], 4);
+    assert!(w.run(&RESTORE, 0).contains("preview"));
+    assert!(!w.0.join("new/.agents").exists());
+    let result = restore(&w, true, 0);
+    assert_eq!(result["status"], "restored");
+    assert_eq!(result["scope"], "project");
+    let target = w.0.join(DEST);
+    for file in ["SKILL.md", ".hidden", "scripts/check", "references/notes"] {
+        let original = fs::read(w.0.join(SAVED).join("files").join(file)).unwrap();
+        assert_eq!(fs::read(target.join(file)).unwrap(), original);
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = fs::metadata(target.join("scripts/check")).unwrap().permissions().mode();
+        assert_eq!(mode & 0o111, 0o110);
+    }
+    assert!(w.explain("new", 0).contains("review/SKILL.md"));
+    assert!(!w.0.join("home/.agents").exists());
+    assert_eq!(restore(&w, true, 2)["status"], "conflict");
+}
+
+#[test]
+fn restores_subprojects_without_widening_scope() {
+    let w = archived("opencode", "repo/src", "repo/src/.opencode/skills/review");
+    let report = restore(&w, true, 0);
+    assert_eq!(report["destination"], "repo:/src/.agents/skills/review");
+    w.explain("new/src", 0);
+    w.explain("new", 1);
+    assert!(!w.0.join("home/.agents").exists());
+}
+
+#[test]
+fn personal_skills_go_to_the_isolated_home_only() {
+    let w = archived("claude-code", "repo", "home/.claude/skills/review");
+    let report = restore(&w, true, 0);
+    assert_eq!(report["scope"], "user");
+    assert_eq!(report["destination"], "user:/.agents/skills/review");
+    assert!(w.0.join("home/.agents/skills/review/SKILL.md").is_file());
+    assert!(!w.0.join("new/.agents").exists());
+}
+
+#[test]
+fn never_overwrites_an_existing_directory_or_a_late_conflict() {
+    let w = fixture();
+    restore(&w, false, 0);
+    let target = w.0.join(DEST);
+    fs::create_dir_all(&target).unwrap();
+    restore(&w, true, 2);
+    assert_eq!(fs::read_dir(&target).unwrap().count(), 0);
+    w.manifest(DEST, HEADER);
+    fs::write(target.join("local"), b"user edit").unwrap();
+    restore(&w, false, 2);
+    restore(&w, true, 2);
+    assert_eq!(fs::read(target.join("local")).unwrap(), b"user edit");
+    assert_eq!(fs::read_dir(&target).unwrap().count(), 2);
+}
+
+#[test]
+fn rejects_another_folder_with_the_same_skill_name() {
+    let w = fixture();
+    w.manifest("new/.agents/skills/alternate", HEADER);
+    restore(&w, true, 2);
+    assert!(!w.0.join(DEST).exists());
+}
+
+#[test]
+fn changed_missing_and_extra_files_are_not_published() {
+    for action in ["edit", "missing", "extra", "outer"] {
+        let w = fixture();
+        let dir = w.0.join(SAVED);
+        let file = dir.join("files/scripts/check");
+        match action {
+            "edit" => fs::write(file, b"other content").unwrap(),
+            "missing" => fs::remove_file(file).unwrap(),
+            "extra" => fs::write(dir.join("files/extra"), b"x").unwrap(),
+            _ => fs::write(dir.join("other"), b"x").unwrap(),
+        }
+        restore(&w, false, 3);
+        restore(&w, true, 3);
+        assert!(!w.0.join("new/.agents").exists());
+    }
+}
+
+#[test]
+fn malformed_manifests_never_control_the_destination() {
+    let w = fixture();
+    let path = w.0.join(SAVED).join("manifest.json");
+    let original: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    for (key, bad) in [
+        ("schema_version", json!(2)),
+        ("scope", json!("unknown")),
+        ("agent", json!("unknown")),
+        ("id", json!("unrelated")),
+        ("name", json!("different")),
+        ("folder", json!("../escape")),
+        ("folder", json!("CON.txt")),
+        ("folder", json!("file:stream")),
+        ("project_prefix", json!("../../other")),
+        ("project_prefix", json!("/absolute")),
+        ("project_prefix", json!("x//y")),
+        ("project_prefix", json!("C:\\other")),
+        ("project_prefix", json!(".agents/skills/other")),
+    ] {
+        let mut edited = original.clone();
+        edited[key] = bad;
+        fs::write(&path, edited.to_string()).unwrap();
+        restore(&w, true, 3);
+    }
+    for bad in ["../escape", "/root", "a\\b", "x:y", "NUL", "SKILL.md"] {
+        let mut edited = original.clone();
+        edited["files"][0]["path"] = json!(bad);
+        fs::write(&path, edited.to_string()).unwrap();
+        restore(&w, true, 3);
+    }
+    fs::write(&path, b"{").unwrap();
+    restore(&w, true, 3);
+    assert_eq!(fs::read_dir(w.0.join("new")).unwrap().count(), 1);
+    assert!(!w.0.join("home/.agents").exists());
+}
+
+#[test]
+fn staging_directories_and_overlapping_destinations_are_blocked() {
+    let w = fixture();
+    let mut args = RESTORE.to_vec();
+    args.push("--apply");
+    args[5] = "private/save/files";
+    w.run(&args, 3);
+    fs::rename(w.0.join(SAVED), w.0.join("private/.priene-leftover")).unwrap();
+    args[1] = "private/.priene-leftover";
+    args[5] = "new";
+    w.run(&args, 3);
+    assert!(!w.0.join("new/.agents").exists());
+}
+
+#[test]
+fn links_cannot_redirect_a_restore() {
+    #[cfg(unix)]
+    use std::os::unix::fs::symlink as link_dir;
+    #[cfg(windows)]
+    use std::os::windows::fs::symlink_dir as link_dir;
+    let w = fixture();
+    link_dir(w.0.join("standalone"), w.0.join("new/.agents")).unwrap();
+    restore(&w, true, 3);
+    assert_eq!(fs::read_dir(w.0.join("standalone")).unwrap().count(), 0);
+    let w = fixture();
+    link_dir(w.0.join("standalone"), w.0.join(SAVED).join("files/redirect")).unwrap();
+    restore(&w, true, 3);
+    assert!(!w.0.join("new/.agents").exists());
+}
+
+#[test]
+fn parallel_recovery_has_one_winner() {
+    let w = fixture();
+    fs::create_dir_all(w.0.join("new/.agents/skills")).unwrap();
+    let start = || {
+        Command::new(env!("CARGO_BIN_EXE_priene"))
+            .current_dir(&w.0)
+            .env("HOME", w.0.join("home"))
+            .env("USERPROFILE", w.0.join("home"))
+            .env("CODEX_HOME", w.0.join("codex"))
+            .args(RESTORE)
+            .arg("--apply")
+            .spawn()
+            .unwrap()
+    };
+    let mut a = start();
+    let mut b = start();
+    let mut codes = [a.wait().unwrap().code(), b.wait().unwrap().code()];
+    codes.sort();
+    assert_eq!(codes, [Some(0), Some(2)]);
+    assert_eq!(fs::read(w.0.join(DEST).join("SKILL.md")).unwrap(), HEADER);
+    assert_eq!(fs::read_dir(w.0.join("new/.agents/skills")).unwrap().count(), 1);
+}
+
+#[test]
+fn refuses_ambiguous_or_unsupported_invocations() {
+    let w = fixture();
+    w.run(&["restore", SAVED, "--apply"], 64);
+    w.run(&["restore", SAVED, "--to", "opencode"], 64);
+    w.run(&["restore", SAVED, "--to", "codex", "--apply", "--apply"], 64);
+    w.run(&["restore", "--to", "codex"], 64);
+}

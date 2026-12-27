@@ -2,7 +2,7 @@ name: Discovery checks
 
 on:
   push:
-    branches: [feature/discovery, feature/3-agent-portability, feature/4-skill-reports, feature/5-skill-backup, main]
+    branches: [feature/discovery, feature/3-agent-portability, feature/4-skill-reports, feature/5-skill-backup, feature/6-skill-recovery, main]
   pull_request:
     branches: [main]
 
@@ -38,3 +38,9 @@ jobs:
       - name: Exercise interrupted backups and kernel write limits
         if: runner.os == 'Linux'
         run: python3 -B tests/backup_faults.py
+      - name: Repeat recovery tests offline as the runner user
+        if: runner.os == 'Linux'
+        run: |
+          test_binary=$(find target/debug/deps -type f -name 'roundtrip-*' -executable -print -quit)
+          test -n "$test_binary"
+          sudo unshare --net --setgid="$(id -g)" --setuid="$(id -u)" -- "$test_binary"
