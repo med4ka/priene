@@ -107,6 +107,9 @@ fn scope(agent: &Agent, context: &Context<'_>, source: &Path) -> Check<(&'static
 }
 
 fn destination(path: &Path, source: &Path, context: &Context<'_>) -> Check<()> {
+    if integrity::staging(path) {
+        return Err("reserved_destination");
+    }
     let parent = path.parent().ok_or("invalid_destination")?;
     component(
         path.file_name()

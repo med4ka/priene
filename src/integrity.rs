@@ -22,6 +22,14 @@ pub(crate) struct Entry {
     pub executable: Option<u32>,
 }
 
+pub(crate) fn staging(path: &Path) -> bool {
+    path.iter().any(|part| {
+        part.to_string_lossy()
+            .to_ascii_lowercase()
+            .starts_with(".priene-")
+    })
+}
+
 pub(crate) fn io_error(err: io::Error) -> &'static str {
     match err.kind() {
         io::ErrorKind::StorageFull => "storage_full",

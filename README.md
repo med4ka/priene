@@ -2,7 +2,7 @@
 
 Find missing skills and check what to keep when switching coding agents.
 
-The **Agent Skill** guides a read-only review in your language. It uses the optional **Rust CLI** when you have a trusted installation. Otherwise it walks you through the relevant folders. The CLI checks names, compares package files and can save one explicitly selected package to a new private location. It never executes package scripts.
+The **Agent Skill** guides a read-only review in your language. It uses the optional **Rust CLI** when you have a trusted installation. Otherwise it walks you through the relevant folders. The CLI checks names, compares package files, backs up one selected skill and restores it to a new Codex location. It never executes package scripts.
 
 ## Check a skill from the terminal
 
@@ -76,6 +76,35 @@ Use a named source profile and the exact package folder containing `SKILL.md`. R
 
 Append `--format json` to read the backup result. Check `command` is `backup`, `schema_version` is 1 and `mode` matches `preview` or `apply`. Only exit 0 with `status` equal to `saved` and `verified` equal to true confirms a completed save. A preview returns 0 with `verified` false. Exit 2 signals an existing destination. Exit 3 signals an incomplete check or write. Inspect `reason` before retrying. For `published_unverified`, keep the original and inspect the destination separately.
 
+## Restore a backup into Codex
+
+You can recover a saved package offline even if the original project is gone. Use a backup you trust. Checksums detect differences from the manifest. Anyone who can replace both the manifest and the files can also change their contents.
+
+Start with a preview. Here, `new` is an existing project folder and `private/save-01` is the backup from the previous example.
+
+```sh
+priene restore ./private/save-01 --to codex --cwd ./new
+```
+
+Check the destination in the report. Scope comes from the backup.
+
+| Original scope | Destination |
+| --- | --- |
+| Project | `.agents/skills/<folder>` under the nearest Git root, or the selected folder outside Git |
+| Subproject | The same relative project prefix under that root, followed by `.agents/skills/<folder>` |
+| Personal | `~/.agents/skills/<folder>` for the current user, independent of `--cwd` |
+
+If the preview matches your intent, add `--apply`. For a project-level `release-notes` package you can then check discovery.
+
+```sh
+priene restore ./private/save-01 --to codex --cwd ./new --apply
+priene explain release-notes --agent codex --cwd ./new
+```
+
+Priene verifies the manifest, the set of files, their sizes and SHA-256 checksums. It checks Unix execute bits when available. Temporary folders starting with `.priene-` are reserved for unfinished work. The copy is staged outside active skill roots and published only to a new path. Existing folders, even empty ones, are preserved.
+
+Add `--format json` for a structured report. A successful preview has `status: preview` and `verified: false`. A successful write has exit 0, `status: restored` and `verified: true`. Exit 2 indicates a conflict. Exit 3 indicates an incomplete operation. Inspect the destination if the reason is `published_unverified`. Keep the backup and confirm the skill appears in Codex. Agent-specific instructions and external tools may still need attention.
+
 ## Read a discovery or comparison report
 
 Add `--format json` to either command. Text remains the default.
@@ -142,11 +171,11 @@ $priene Aku pindah dari Antigravity ke Codex. Skill mana yang perlu kusimpan?
 
 Suppose two copies of `release-notes` have identical instructions, but each has a different `scripts/render.py`. Priene flags the conflict so you can preserve the local edits. After a move, it distinguishes files present on disk, skills listed by the client, and skills you have actually run.
 
-Restoring a backup is planned for a later release. Keep the original folder until you have tested recovery.
+Keep the original folder until you have tested recovery. A successful file check cannot establish whether a client invoked the skill.
 
 ## Reproduce the discovery checks
 
-Run `cargo test --all-targets --locked` for the Rust suite. On Linux, run `python3 -B tests/backup_faults.py` afterward to test interruptions in disposable profiles. The separate client checks below exercise real clients and reference file operations.
+Run `cargo test --all-targets --locked` for the Rust suite. On Linux, run `python3 -B tests/backup_faults.py` afterward to test interruptions and destination changes in disposable profiles. Run `cargo test --test roundtrip --locked` for the focused recovery tests. The separate client checks below exercise real clients and reference file operations.
 
 Run `python -B tests/baseline.py` from this repository with Python 3.10 or later. The tests use temporary directories and synthetic skills.
 

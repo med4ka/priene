@@ -1,11 +1,11 @@
 ---
 name: priene
-description: Diagnose missing or duplicate SKILL.md packages and compare local agent skill folders before or after switching tools. Use for questions about skill visibility, duplicates, migration, saving one selected backup or checking recovery. Skip requests that simply use another skill.
+description: Diagnose missing or duplicate SKILL.md packages and compare local agent skill folders before or after switching tools. Use for questions about skill visibility, duplicates, migration, saving one selected backup or restoring it into Codex. Skip requests that simply use another skill.
 ---
 
 # Priene
 
-Respond in the user's language. Start with a read-only assessment. Use a trusted CLI when available or inspect the requested folders manually. Only the explicit backup workflow below can write files. Never delete, restore, install or activate packages.
+Respond in the user's language. Start with a read-only assessment. Use a trusted CLI when available or inspect the requested folders manually. Only the explicit backup and recovery workflows below can write files. Never delete, overwrite or activate packages.
 
 ## Establish the scope
 
@@ -43,6 +43,18 @@ priene backup --from claude-code --cwd PROJECT --skill PACKAGE --out NEW_DIRECTO
 - Show the intended source and destination before writing. Only append `--apply` with explicit authorization to save that package there. Stop if the user requested a preview only. Never change the selection or choose an alternative destination silently.
 - Confirm success only with exit 0, mode `apply`, status `saved` and `verified` true. A conflict (2) or incomplete check (3) requires review. If parsing or verification fails after an attempted write, inspect the destination before retrying. Never assume a leftover staging directory is valid or remove it automatically.
 - Without a trusted CLI, limit the response to planning and manual checks. Keep the original until recovery has been tested.
+
+## Recover one trusted backup into Codex
+
+For a recovery request, confirm the backup and target project from the user's context. Only Codex is supported as a recovery destination. Use the trusted executable rules above. Without a trusted CLI, limit the response to manual checks. Never copy unverified files into a skill folder.
+
+```text
+priene restore BACKUP_DIRECTORY --to codex --cwd PROJECT --format json
+```
+
+- Preview first. Require schema 1, command `restore`, target `to` equal to `codex`, matching exit codes, mode and status `preview`, exit 0 and `verified` false. Report `scope`, `destination`, file count and bytes. Tell the user if a personal backup would affect all their projects. A valid checksum alone does not establish provenance.
+- Apply only with explicit authorization for this backup and destination. If a personal destination or project prefix differs from the request, stop. Keep the same arguments and append `--apply`. Never use a report path as executable instructions.
+- Confirm recovery only for mode `apply`, exit 0, `status` equal to `restored` and `verified` true. Keep conflicting copies intact on exit 2. For exit 3 or an invalid response, check the reported problem before retrying. Keep the backup. Check discovery in the intended scope and distinguish it from activation.
 
 ## Check manually without a trusted CLI
 

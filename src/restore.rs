@@ -19,16 +19,8 @@ struct Archive {
     permissions_portable: bool,
 }
 
-fn staging(path: &Path) -> bool {
-    path.iter().any(|part| {
-        part.to_string_lossy()
-            .to_ascii_lowercase()
-            .starts_with(".priene-")
-    })
-}
-
 fn read_inventory(dir: &Path) -> Check<(Inventory, Vec<u8>)> {
-    if staging(dir) || !discovery::directory(dir)? {
+    if integrity::staging(dir) || !discovery::directory(dir)? {
         return Err("invalid_archive");
     }
     let path = dir.join("manifest.json");
@@ -153,7 +145,7 @@ impl Destination {
             };
             (boundary, label)
         };
-        if !discovery::directory(&base)? || staging(&base) {
+        if !discovery::directory(&base)? || integrity::staging(&base) {
             return Err("unsafe_destination");
         }
         let key = fs::canonicalize(&base).map_err(io_error)?;
@@ -175,6 +167,19 @@ impl Destination {
                     .is_some_and(reserved)
             {
                 return Err("unsafe_destination");
+            }
+        }
+        // A project rooted at the user's home would install a global skill.
+        if data.scope == "project" {
+            if let Some(home) = context.home.filter(|h| h.is_absolute()) {
+                let project = base.join(&data.project_prefix);
+                if project == home
+                    || (discovery::directory(&project)?
+                        && discovery::directory(home)?
+                        && same_file::is_same_file(&project, home).map_err(io_error)?)
+                {
+                    return Err("ambiguous_scope");
+                }
             }
         }
         let mut relative = PathBuf::from(&data.project_prefix);
