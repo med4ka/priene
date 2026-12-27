@@ -31,7 +31,10 @@ impl NextStep {
     }
 
     fn retry() -> Self {
-        Self::new("review_warnings", "Resolve the warnings and repeat the check.")
+        Self::new(
+            "review_warnings",
+            "Resolve the warnings and repeat the check.",
+        )
     }
 }
 
@@ -88,7 +91,10 @@ fn project_hint(agent: &Agent, cwd: &Path, candidate: &Path) -> Option<String> {
     let project = root.parent()?.parent()?;
     let base = std::path::absolute(cwd).ok()?;
     let relative = project.strip_prefix(base).ok()?;
-    if relative.components().any(|c| !matches!(c, Component::Normal(_))) {
+    if relative
+        .components()
+        .any(|c| !matches!(c, Component::Normal(_)))
+    {
         return None;
     }
     let path = relative.to_str()?;
@@ -101,18 +107,31 @@ fn project_hint(agent: &Agent, cwd: &Path, candidate: &Path) -> Option<String> {
 fn advice(code: u8, candidate: Option<&Candidate>, hint: Option<String>) -> NextStep {
     match (code, candidate.map(|c| c.reason)) {
         (3, _) => NextStep::retry(),
-        (2, _) => NextStep::new("compare_copies", "Compare the listed copies before changing either one."),
-        (_, Some("name_mismatch")) => NextStep::new("check_name", "Check the candidate's name and client-specific ID."),
+        (2, _) => NextStep::new(
+            "compare_copies",
+            "Compare the listed copies before changing either one.",
+        ),
+        (_, Some("name_mismatch")) => NextStep::new(
+            "check_name",
+            "Check the candidate's name and client-specific ID.",
+        ),
         (1, Some("outside_scope")) if hint.is_some() => NextStep {
             action: "check_from_directory",
             message: "Check the project folder that owns the candidate.",
             path: hint,
         },
-        (_, Some(reason)) if !matches!(reason, "in_scope" | "outside_scope") => {
-            NextStep::new("check_candidate", "Check the candidate folder and its manifest.")
-        }
-        (0, _) => NextStep::new("check_picker", "Check the skill picker in the same working directory."),
-        _ => NextStep::new("verify_location", "Check the exact skill name and the package location."),
+        (_, Some(reason)) if !matches!(reason, "in_scope" | "outside_scope") => NextStep::new(
+            "check_candidate",
+            "Check the candidate folder and its manifest.",
+        ),
+        (0, _) => NextStep::new(
+            "check_picker",
+            "Check the skill picker in the same working directory.",
+        ),
+        _ => NextStep::new(
+            "verify_location",
+            "Check the exact skill name and the package location.",
+        ),
     }
 }
 
@@ -163,8 +182,20 @@ impl Document {
     pub fn compare(from: &Agent, to: &Agent, result: Comparison) -> Self {
         let (status, next_step) = match result.code {
             3 => ("incomplete", NextStep::retry()),
-            2 => ("conflict", NextStep::new("review_conflicts", "Keep both versions and review conflicts before moving packages.")),
-            _ => ("complete", NextStep::new("review_packages", "Preserve source-only packages and check the destination client.")),
+            2 => (
+                "conflict",
+                NextStep::new(
+                    "review_conflicts",
+                    "Keep both versions and review conflicts before moving packages.",
+                ),
+            ),
+            _ => (
+                "complete",
+                NextStep::new(
+                    "review_packages",
+                    "Preserve source-only packages and check the destination client.",
+                ),
+            ),
         };
         Self {
             schema_version: 1,
@@ -201,7 +232,14 @@ impl Document {
 
     fn text(&self, out: &mut impl Write) -> io::Result<()> {
         match &self.details {
-            Details::Explain { query, boundary, checked, matches, candidate, .. } => {
+            Details::Explain {
+                query,
+                boundary,
+                checked,
+                matches,
+                candidate,
+                ..
+            } => {
                 writeln!(out, "{}: {query} ({boundary})", self.status)?;
                 for root in checked {
                     writeln!(out, "  checked {} ({})", root.path, root.state)?;
@@ -236,8 +274,14 @@ impl Document {
             writeln!(out, "  {path}")?;
         }
         if self.limitations.contains(&"orca_shared_only") {
-            writeln!(out, "Orca: shared folders only. Check the selected host agent separately.")?;
+            writeln!(
+                out,
+                "Orca: shared folders only. Check the selected host agent separately."
+            )?;
         }
-        writeln!(out, "Local files only. Client activation and plugin sources were not checked.")
+        writeln!(
+            out,
+            "Local files only. Client activation and plugin sources were not checked."
+        )
     }
 }

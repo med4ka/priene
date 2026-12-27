@@ -161,7 +161,7 @@ pub fn compare(
     let mut incomplete = source.report.incomplete || target.report.incomplete;
     let mut conflict = false;
     let mut rows = Vec::new();
-    let mut warnings = Vec::new();
+    let mut consequences = Vec::new();
     let mut counts = BTreeMap::new();
     for package in &source.packages {
         *counts.entry(&package.id).or_insert(0) += 1;
@@ -174,7 +174,7 @@ pub fn compare(
             .filter(|p| p.id == package.id || p.dir.file_name() == package.dir.file_name())
             .collect();
         let status = classify(package, ambiguous, &matches, &target).unwrap_or_else(|reason| {
-            warnings.push(Warning {
+            consequences.push(Warning {
                 side: Some("comparison"),
                 path: package.label.clone(),
                 reason,
@@ -190,13 +190,15 @@ pub fn compare(
             targets: matches.into_iter().map(|p| p.label.clone()).collect(),
         });
     }
+    // Report the blocked roots first, then the packages affected by those gaps.
+    let mut warnings = Vec::new();
     for (side, report) in [("source", source.report), ("target", target.report)] {
         for mut warning in report.warnings {
             warning.side = Some(side);
             warnings.push(warning);
         }
     }
-    warnings.sort_unstable();
+    warnings.extend(consequences);
     let code = if incomplete {
         3
     } else if conflict {

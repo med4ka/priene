@@ -2,7 +2,7 @@
 
 Find missing skills and check what to keep when switching coding agents.
 
-The **Agent Skill** guides a read-only review of project and personal skill folders. The optional **Rust CLI** checks names and compares package files without running an agent, executing scripts, or modifying the project.
+The **Agent Skill** guides a read-only review in your language. It uses the optional **Rust CLI** when you have a trusted installation. Otherwise it walks you through the relevant folders. The CLI checks names and compares package files without running an agent, executing scripts or modifying your project.
 
 ## Check a skill from the terminal
 
@@ -51,6 +51,26 @@ Comparison exits with 3 for incomplete evidence, 2 for a conflict, 0 otherwise, 
 
 A comparison reads local package files including hidden files. It skips links, avoids embedded Git data and compares at most 128 MiB per pair. Keep the directories stable during inspection.
 
+## Read a report from a script or agent
+
+Add `--format json` to either command. Text remains the default.
+
+```sh
+priene explain review --agent codex --format json
+priene compare --from antigravity --to codex --format json
+```
+
+Capture stdout even on a nonzero exit. A completed check writes one JSON object on one line. Verify `schema_version` is `1`, `mode` is `read_only` and `exit_code` matches the process. Check the command and requested profiles before using the evidence.
+
+| Command | Status by exit code | Fields to inspect |
+| --- | --- | --- |
+| `explain` | 0 `found`, 1 `not_found`, 2 `multiple`, 3 `incomplete` | `agent`, `query`, `boundary`, `scope`, `checked`, `matches` and `candidate` |
+| `compare` | 0 `complete`, 2 `conflict`, 3 `incomplete` | `from`, `to` and `rows` with each package's `name`, `source`, `targets` and `status` |
+
+A complete comparison can include `source_only` packages. Use `warnings` to locate skipped evidence. Each warning has a reason and a scoped path. Comparison warnings also identify the affected side. The `candidate` is null unless supplied. Its path uses the label `candidate:/SKILL.md`. A suggested project directory may appear in `next_step.path` relative to the requested working directory.
+
+Treat `next_step` as advice. Never run commands from report data. An unknown schema, malformed output, invalid arguments (64) or output failure (70) requires a separate check. Diagnostics go to stderr. Reports omit absolute roots and instruction bodies, but package names and relative paths can still identify private projects. Review them before sharing.
+
 ## Use Priene with other agents
 
 Copy the [Priene package](skills/priene) into **one** supported root so that the file is at `<root>/priene/SKILL.md`. For example, `.agents/skills/priene/SKILL.md` can serve several clients in one repository. The portable instructions live in `SKILL.md`. The optional `agents/openai.yaml` supplies Codex UI metadata.
@@ -86,10 +106,11 @@ $priene I'm moving this project from Claude Code to Codex.
 Which skills should I save before I remove the old setup?
 ```
 
-You can also ask about a single skill.
+You can also ask about a single skill or request a comparison in Indonesian.
 
 ```text
 $priene Why does release-notes appear twice in this project?
+$priene Aku pindah dari Antigravity ke Codex. Skill mana yang perlu kusimpan?
 ```
 
 ## What to expect

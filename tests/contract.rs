@@ -133,6 +133,48 @@ fn blocked_comparison_is_incomplete_and_orca_discloses_its_scope() {
     assert_eq!(value["rows"][0]["status"], "incomplete");
     assert_eq!(value["warnings"][0]["side"], "target");
     assert_eq!(value["warnings"][0]["reason"], "not_directory");
+    assert_eq!(value["warnings"][1]["side"], "comparison");
+    assert_eq!(value["warnings"][1]["reason"], "partial_target");
+}
+
+#[test]
+fn the_portable_skill_can_be_checked_between_two_custom_collections() {
+    let w = Workspace::isolated();
+    let skill = include_bytes!("../skills/priene/SKILL.md");
+    w.manifest("private source/priene", skill);
+    w.manifest("private destination/priene", skill);
+    let args = [
+        "compare",
+        "--from-dir",
+        "private source",
+        "--to-dir",
+        "private destination",
+    ];
+    let value = report(&w, &args, 0);
+    assert_eq!(value["from"], "custom");
+    assert_eq!(value["to"], "custom");
+    assert_eq!(value["rows"][0]["name"], "priene");
+    assert_eq!(value["rows"][0]["status"], "identical");
+    assert!(!value.to_string().contains("private"));
+}
+
+#[test]
+fn a_candidate_outside_the_requested_working_folder_stays_redacted() {
+    let w = Workspace::isolated();
+    w.skill("private project");
+    let args = [
+        "explain",
+        "review",
+        "--cwd",
+        "repo",
+        "--candidate",
+        "private project/.agents/skills/review",
+    ];
+    let value = report(&w, &args, 1);
+    assert_eq!(value["candidate"]["path"], "candidate:/SKILL.md");
+    assert_eq!(value["candidate"]["reason"], "outside_scope");
+    assert!(value["next_step"]["path"].is_null());
+    assert!(!value.to_string().contains("private project"));
 }
 
 #[test]
