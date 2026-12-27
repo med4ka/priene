@@ -2,7 +2,7 @@ name: Discovery checks
 
 on:
   push:
-    branches: [feature/discovery, feature/3-agent-portability, feature/4-skill-reports, main]
+    branches: [feature/discovery, feature/3-agent-portability, feature/4-skill-reports, feature/5-skill-backup, main]
   pull_request:
     branches: [main]
 
@@ -25,7 +25,14 @@ jobs:
         run: |
           rustc -V
           cargo -V
-      - name: Run discovery scenarios
+      - name: Resolve backup dependencies for the first contract run
+        shell: bash
+        run: |
+          cargo tree --depth 1
+          echo BEGIN_PRIENE_LOCK
+          cat Cargo.lock
+          echo END_PRIENE_LOCK
+      - name: Run CLI scenarios
         run: cargo test --tests --locked --no-fail-fast
       - name: Check formatting
         if: always()
