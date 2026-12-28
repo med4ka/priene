@@ -1,5 +1,6 @@
 ---
 name: priene
+license: MIT
 description: List local agent skills, diagnose missing or duplicate SKILL.md packages and compare skill folders when switching tools. Use for skill visibility, metadata issues, Skill Passport exports and change checks, or backing up and restoring one skill to Codex, Claude Code or OpenCode. Skip requests that simply use another skill.
 ---
 

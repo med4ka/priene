@@ -1,0 +1,73 @@
+name: Publish pre-release
+
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+
+permissions: {}
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+    env:
+      GH_REPO: ${{ github.repository }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Download only successful builds of the tagged commit on main
+        shell: bash
+        run: |
+          set -euo pipefail
+          run=$(gh run list --workflow ci.yml --branch main --event push --commit "$GITHUB_SHA" \
+            --status success --limit 1 --json databaseId --jq '.[0].databaseId // empty')
+          if [[ -z "$run" ]]; then
+            echo "::error::No successful main build for $GITHUB_SHA"
+            exit 1
+          fi
+          gh run download "$run" --dir builds
+          echo "BUILD_RUN=$run" >> "$GITHUB_ENV"
+      - name: Check all four native archives and compare the skill across runners
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir packages
+          prefix="priene-$GITHUB_REF_NAME"
+          skill="$prefix-skill.zip"
+          for pair in ubuntu-24.04:x86_64-unknown-linux-gnu windows-latest:x86_64-pc-windows-msvc \
+                      macos-15:aarch64-apple-darwin macos-15-intel:x86_64-apple-darwin; do
+            folder="builds/priene-${pair%%:*}"
+            cli="$prefix-${pair#*:}.zip"
+            for file in "$cli" "$skill"; do
+              digest=$(sha256sum "$folder/$file")
+              if [[ $(<"$folder/$file.sha256") != "${digest:0:64}  $file" ]]; then
+                echo "::error::Checksum mismatch for $folder/$file"
+                exit 1
+              fi
+              if [[ -e "packages/$file" ]]; then
+                cmp "$folder/$file" "packages/$file"
+              else
+                cp "$folder/$file" "$folder/$file.sha256" packages/
+              fi
+            done
+          done
+          (cd packages && sha256sum --check *.sha256)
+      - name: Publish the five archives and their checksums as a pre-release
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > notes.txt <<'NOTES'
+          Priene helps you find missing coding-agent skills and move a package between local profiles.
+
+          - **Skill only** — Extract the skill ZIP and copy its `priene` folder to your agent's skills directory.
+          - **Rust CLI** — Choose Windows x64 (msvc), Linux x64 (gnu), Apple silicon (aarch64-apple-darwin) or Intel Mac (x86_64-apple-darwin). No Rust installation is required.
+          - **First check** — Verify the matching SHA-256 file, extract the ZIP, then run `priene --version` and `priene list`.
+
+          This is a test release. Binaries have no publisher signature. Use a disposable project for your first restore and keep the original until you have checked the result. Backups are unencrypted.
+          NOTES
+          echo >> notes.txt
+          echo "[Setup and examples](https://github.com/$GH_REPO/blob/$GITHUB_REF_NAME/README.md) · [Verified build](https://github.com/$GH_REPO/actions/runs/$BUILD_RUN)" >> notes.txt
+          gh release create "$GITHUB_REF_NAME" packages/* --verify-tag --prerelease --latest=false \
+            --title "Priene $GITHUB_REF_NAME" --notes-file notes.txt

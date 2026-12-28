@@ -2,6 +2,8 @@
 
 Find missing skills and check what to keep when switching coding agents.
 
+[Download v0.1.0 (pre-release)](https://github.com/med4ka/priene/releases/tag/v0.1.0) · [Rust source](src) · [Agent skill](skills/priene) · [MIT license](LICENSE)
+
 [Install the skill](#install-the-skill) for [Claude Code](#claude-code), [OpenCode](#opencode), [Codex](#codex), [Gemini CLI](#gemini-cli) or [GitHub Copilot](#github-copilot). You can ask questions in your own language without installing Rust.
 
 The optional **Rust CLI** works locally and never runs package scripts. [Install with Cargo](#build-the-rust-cli) or [verify a portable ZIP](#use-a-portable-cli). Start with the question you want to answer.
@@ -24,11 +26,11 @@ The [skill folder](skills/priene) contains the instructions for your agent. Inst
 Get this version of Priene from a terminal, then open the checkout.
 
 ```sh
-git clone --branch feature/10-distribution https://github.com/med4ka/priene.git
+git clone https://github.com/med4ka/priene.git
 cd priene
 ```
 
-If you already have a verified `priene-v0.1.0-skill.zip`, extract it into an empty directory and copy its `priene` folder to one destination below. The ZIP includes `SKILL.md` and `agents/openai.yaml`. The shell examples use the Git checkout.
+If you already have a verified `priene-v0.1.0-skill.zip`, extract it into an empty directory and copy its `priene` folder to one destination below. The ZIP includes `SKILL.md`, `agents/openai.yaml` and `LICENSE`. The shell examples use the Git checkout.
 
 Choose **one** destination per agent. Project paths start at the root of the project you want to inspect. Personal paths apply across projects on this machine. `~` means your home folder.
 
@@ -131,10 +133,10 @@ Run the line for the agent you installed. A `found` result confirms a local file
 
 The Rust crate lives at the repository root. [Cargo.toml](Cargo.toml) defines the package, [src/main.rs](src/main.rs) handles terminal commands and [src/lib.rs](src/lib.rs) exposes the library. [src/passport.rs](src/passport.rs) handles inventory snapshots and comparisons.
 
-With [Rust and Cargo](https://rustup.rs/) 1.85 or newer, install directly from this development branch. Review the source first. Use a trusted commit with `--rev` in place of `--branch` if you need to pin a build.
+With [Rust and Cargo](https://rustup.rs/) 1.85 or newer, install the tagged pre-release directly from GitHub.
 
 ```sh
-cargo install --locked --git https://github.com/med4ka/priene.git --branch feature/10-distribution priene
+cargo install --locked --git https://github.com/med4ka/priene.git --tag v0.1.0 priene
 priene --version
 ```
 
@@ -149,16 +151,16 @@ Look for `priene` in the `custom` profile. To run the executable directly, use `
 
 ### Use a portable CLI
 
-These packages are release candidates. There is no public binary release yet. [Build your own pair of ZIPs](#verify-a-release-candidate) or use candidates from a trusted build. The executable works without Rust, Python, Node or Git on your PATH.
+Choose the ZIP for your computer from the [v0.1.0 pre-release](https://github.com/med4ka/priene/releases/tag/v0.1.0) or [build your own](#verify-a-release-candidate). The executable works without Rust, Python, Node or Git on your PATH.
 
 | Computer | CLI ZIP suffix |
 | --- | --- |
-| Windows x64 | `x86_64-pc-windows-msvc.zip` or `x86_64-pc-windows-gnu.zip` |
+| Windows x64 | `x86_64-pc-windows-msvc.zip` |
 | Linux x64 with glibc | `x86_64-unknown-linux-gnu.zip` |
 | Mac with Apple silicon | `aarch64-apple-darwin.zip` |
 | Mac with Intel processor | `x86_64-apple-darwin.zip` |
 
-Keep the ZIP and its matching `.zip.sha256` together. Verify the digest against the trusted build log before running the executable. A checksum can detect a damaged download. Anyone who can replace both files can also replace the checksum. The candidates have no publisher signature.
+Keep the ZIP and its matching `.zip.sha256` together. Verify the digest against the trusted build log before running the executable. A checksum can detect a damaged download. Anyone who can replace both files can also replace the checksum. The pre-release binaries have no publisher signature. Keep the included `LICENSE` and `THIRD-PARTY-NOTICES.txt` with any copies you distribute.
 
 **Windows PowerShell** from the folder containing the ZIP. Change the filename to match your build.
 
@@ -393,7 +395,7 @@ python -B tests/package_release.py --output target/dist
 
 The [packaging check](tests/package_release.py) builds with `--locked`, extracts the CLI and skill into a temporary profile, checks the CLI version and help with an empty PATH, and looks up `priene` in the extracted package. It writes two ZIPs and a SHA-256 file for each. To test the skill separately, copy only the extracted skill into a disposable project and check the client picker.
 
-[Priene CI](.github/workflows/ci.yml) verifies native builds on Windows, Ubuntu and both Mac architectures. Pushes and pull requests discard the archives. Once this workflow is on the default branch, a maintainer can [run it manually](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow) with `keep_candidates` selected to retain the ZIPs and checksums for three days. Review all jobs before using the artifacts. No step publishes a release or creates a tag.
+[Priene CI](.github/workflows/ci.yml) verifies native builds on Windows, Ubuntu and both Mac architectures. Pushes to `main` retain verified packages for three days. To inspect a build on another branch, [run CI manually](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow) with `keep_candidates` selected. The [pre-release workflow](.github/workflows/prerelease.yml) runs only when a version tag such as `v0.1.0` is pushed. It requires a successful push build of the same commit on `main` and verifies all checksums and matching skill archives before uploading the files.
 
 On Windows and Linux, run these checks from the checkout using Python 3.10 or newer after building the release binary. Linux measurements require GNU time at `/usr/bin/time`. Allow at least 600 MiB of temporary space.
 
@@ -419,3 +421,7 @@ Run `python -B tests/baseline.py` from this repository with Python 3.10 or later
 - Vercel Skills checks require Node.js and `PRIENE_SKILLS_CLI` set to the absolute path of the installed package's `bin/cli.mjs`.
 
 Missing clients produce skipped tests. The filesystem tests use Python's copy operations to illustrate what a complete transfer must preserve.
+
+## License
+
+Priene's Rust source and agent skill are available under the [MIT License](LICENSE). Third-party dependencies retain their own licenses.

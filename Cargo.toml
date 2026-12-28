@@ -3,6 +3,7 @@ name = "priene"
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.85"
+license = "MIT"
 description = "Inspect, compare and back up local agent skills"
 repository = "https://github.com/med4ka/priene"
 publish = false

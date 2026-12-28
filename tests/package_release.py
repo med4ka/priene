@@ -12,12 +12,34 @@ import zipfile
 
 from release_check import BINARY, MIB, ROOT, environment, require
 
+LICENSE = ROOT / "LICENSE"
 
-def archive_files(entries, mode, compression):
+
+def dependency_notices(host):
+    """Collect the license texts shipped by locked crates for this native build."""
+    result = subprocess.check_output(
+        ["cargo", "metadata", "--locked", "--format-version", "1", "--filter-platform", host],
+        cwd=ROOT, encoding="utf-8")
+    sections = ["Priene build dependencies and third-party notices"]
+    for package in json.loads(result)["packages"]:
+        directory = Path(package["manifest_path"]).parent
+        if directory == ROOT:
+            continue
+        name = f"{package['name']} {package['version']}"
+        files = sorted(p for p in directory.iterdir() if p.is_file() and
+                       p.name.lower().startswith(("license", "copyright", "notice")))
+        require(files and package["license"], f"Review missing license files for {name}")
+        sections.append(f"{name} ({package['license']})")
+        for path in files:
+            sections.append(f"{path.name}\n{path.read_text(encoding='utf-8').strip()}")
+    return "\n\n".join(sections) + "\n"
+
+
+def archive_files(entries, compression):
     """Use fixed timestamps and Unix permissions even on Windows build hosts."""
     data = io.BytesIO()
     with zipfile.ZipFile(data, "w") as bundle:
-        for name, source in entries:
+        for name, source, mode in entries:
             require(not source.is_symlink(), f"Refusing a linked input: {name}")
             info = zipfile.ZipInfo(name)
             info.create_system = 3
@@ -26,16 +48,18 @@ def archive_files(entries, mode, compression):
     return data
 
 
-def binary_archive(binary):
+def binary_archive(binary, notices):
     require(0 < binary.stat().st_size <= 10 * MIB, "Expected a nonempty CLI up to 10 MiB")
-    return archive_files([(binary.name, binary)], 0o755, zipfile.ZIP_DEFLATED)
+    return archive_files([(binary.name, binary, 0o755), ("LICENSE", LICENSE, 0o644),
+                          ("THIRD-PARTY-NOTICES.txt", notices, 0o644)], zipfile.ZIP_DEFLATED)
 
 
 def skill_archive(skill):
-    # Store the two small text files verbatim so zlib versions cannot change the skill digest.
-    paths = ("SKILL.md", "agents/openai.yaml")
-    return archive_files([(f"priene/{name}", skill / name) for name in paths],
-                         0o644, zipfile.ZIP_STORED)
+    # Store text verbatim so zlib versions cannot change the skill digest.
+    paths = ("SKILL.md", "agents/openai.yaml", "LICENSE")
+    require((skill / "LICENSE").read_bytes() == LICENSE.read_bytes(), "Skill license mismatch")
+    return archive_files([(f"priene/{name}", skill / name, 0o644) for name in paths],
+                         zipfile.ZIP_STORED)
 
 
 def checksum(path, data):
@@ -95,7 +119,10 @@ def main():
     binary = ROOT / "target/release" / BINARY
     require(any(json.loads(line).get("executable") == str(binary) for line in build.splitlines()),
             "Use the default native Cargo target and output directory")
-    cli = binary_archive(binary)
+    with tempfile.TemporaryDirectory(prefix="priene notices ") as temp:
+        notices = Path(temp) / "THIRD-PARTY-NOTICES.txt"
+        notices.write_text(dependency_notices(host), encoding="utf-8", newline="\n")
+        cli = binary_archive(binary, notices)
     skill = skill_archive(ROOT / "skills/priene")
     smoke_test(cli, skill, version)
     output.mkdir(parents=True)
