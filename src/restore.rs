@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 
-use crate::backup::{self, Inventory, exists};
+use crate::backup::{self, Inventory, exists, project_component, reserved};
 use crate::integrity::{self, Check, component, io_error};
 use crate::{Agent, Context, Report, discovery, manifest};
 
@@ -47,30 +47,10 @@ fn read_inventory(dir: &Path) -> Check<(Inventory, Vec<u8>)> {
     }
     if !data.project_prefix.is_empty() {
         for part in data.project_prefix.split('/') {
-            component(part)?;
-            if reserved(part) {
-                return Err("invalid_scope");
-            }
+            project_component(part)?;
         }
     }
     Ok((data, encoded))
-}
-
-fn reserved(part: &str) -> bool {
-    let lower = part.to_ascii_lowercase();
-    lower.starts_with(".priene-")
-        || matches!(
-            lower.as_str(),
-            ".agents"
-                | ".agent"
-                | ".codex"
-                | ".claude"
-                | ".opencode"
-                | ".github"
-                | ".hermes"
-                | ".gemini"
-                | ".copilot"
-        )
 }
 
 impl Archive {
@@ -318,6 +298,11 @@ pub fn restore(context: &Context<'_>, path: &Path, apply: bool) -> Outcome {
             report
                 .warnings
                 .push("Check execute permissions after changing operating systems.");
+        }
+        if data.name.is_empty() {
+            report
+                .warnings
+                .push("SKILL.md is missing a name. Codex discovery requires one.");
         }
         if data.agent != "codex" {
             report

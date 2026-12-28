@@ -7,15 +7,19 @@ use priene::report::Document;
 use priene::{Agent, Context};
 
 const USAGE: &str = "Usage:
+  priene list   [--agent AGENT ... | --all | --skills-dir DIR]
+  priene doctor [--agent AGENT ... | --all | --skills-dir DIR]
   priene explain NAME [--agent AGENT | --skills-dir DIR] [--candidate DIR]
   priene compare (--from AGENT | --from-dir DIR) (--to AGENT | --to-dir DIR)
   priene backup --from AGENT --skill DIR --out NEW_DIR [--apply]
   priene restore BACKUP_DIR --to codex [--apply]
   Options: --cwd DIR, --format text|json
+  list and doctor default to codex, claude-code and opencode. Repeat --agent to select profiles.
   Agents: codex, claude-code, opencode, antigravity, gemini-cli, github-copilot, hermes, orca";
 
 #[derive(Default)]
 struct Options {
+    profiles: Vec<Agent>,
     cwd: Option<PathBuf>,
     from: Option<Agent>,
     to: Option<Agent>,
@@ -34,12 +38,17 @@ fn profile(value: &OsStr) -> Result<Agent, &'static str> {
 }
 
 fn options(args: impl Iterator<Item = OsString>, command: &str) -> Result<Options, &'static str> {
+    let inventory = matches!(command, "list" | "doctor");
     let compare = command == "compare";
     let backup = command == "backup";
     let restore = command == "restore";
     let mut parsed = Options::default();
     let mut args = args;
     while let Some(flag) = args.next() {
+        if inventory && flag == "--all" && parsed.profiles.is_empty() {
+            parsed.profiles = Agent::ALL.to_vec();
+            continue;
+        }
         if (backup || restore) && flag == "--apply" && !parsed.apply {
             parsed.apply = true;
             continue;
@@ -47,7 +56,7 @@ fn options(args: impl Iterator<Item = OsString>, command: &str) -> Result<Option
         let value = args
             .next()
             .filter(|v| !v.is_empty())
-            .filter(|v| !(backup || restore) || !v.as_encoded_bytes().starts_with(b"--"))
+            .filter(|v| !v.as_encoded_bytes().starts_with(b"--"))
             .ok_or("Missing option value.")?;
         let flag = flag.to_str().ok_or("Invalid flag.")?;
         match flag {
@@ -61,6 +70,18 @@ fn options(args: impl Iterator<Item = OsString>, command: &str) -> Result<Option
             }
             "--candidate" if command == "explain" && parsed.candidate.is_none() => {
                 parsed.candidate = Some(value.into());
+            }
+            "--agent" if inventory => {
+                let agent = profile(&value)?;
+                if matches!(parsed.profiles.first(), Some(Agent::Custom(_)))
+                    || parsed.profiles.contains(&agent)
+                {
+                    return Err("Choose distinct profiles or one skills directory.");
+                }
+                parsed.profiles.push(agent);
+            }
+            "--skills-dir" if inventory && parsed.profiles.is_empty() => {
+                parsed.profiles.push(Agent::Custom(value.into()));
             }
             "--agent" if command == "explain" && parsed.from.is_none() => {
                 parsed.from = Some(profile(&value)?)
@@ -105,7 +126,7 @@ fn run() -> Result<u8, &'static str> {
             let name = args.next().ok_or("Missing skill name.")?;
             Some(name.into_string().map_err(|_| "Invalid skill name.")?)
         }
-        "compare" | "backup" => None,
+        "list" | "doctor" | "compare" | "backup" => None,
         "restore" => {
             let path = args
                 .next()
@@ -114,7 +135,7 @@ fn run() -> Result<u8, &'static str> {
             archive = Some(PathBuf::from(path));
             None
         }
-        _ => return Err("Expected explain, compare, backup or restore."),
+        _ => return Err("Expected list, doctor, explain, compare, backup or restore."),
     };
     let opts = options(args, command)?;
     let cwd = opts.cwd.unwrap_or_else(|| PathBuf::from("."));
@@ -128,7 +149,19 @@ fn run() -> Result<u8, &'static str> {
     };
     let stdout = std::io::stdout().lock();
     let json = opts.json.unwrap_or(false);
-    let written = if let Some(path) = archive {
+    let written = if matches!(command, "list" | "doctor") {
+        let agents = if opts.profiles.is_empty() {
+            &[Agent::Codex, Agent::Claude, Agent::OpenCode][..]
+        } else {
+            &opts.profiles
+        };
+        let report = if command == "doctor" {
+            Document::doctor(agents, &context)?
+        } else {
+            Document::list(agents, &context)?
+        };
+        report.write(stdout, json)
+    } else if let Some(path) = archive {
         if opts.to != Some(Agent::Codex) {
             return Err("Restore requires --to codex.");
         }

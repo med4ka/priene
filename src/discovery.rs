@@ -54,6 +54,25 @@ pub(crate) fn directory(path: &Path) -> Result<bool, &'static str> {
     Ok(true)
 }
 
+/// Resolve the working directory before walking its ancestors for project roots.
+pub(crate) fn working_directory(path: &Path) -> Result<PathBuf, &'static str> {
+    let cwd = std::path::absolute(path).map_err(|_| "invalid_cwd")?;
+    if cwd.to_string_lossy().chars().any(char::is_control) || !directory(&cwd)? {
+        return Err("invalid_cwd");
+    }
+    // Unix preserves parent segments. Validate the original route first so a
+    // link hidden by a later parent segment cannot bypass the directory check.
+    let mut normalized = PathBuf::new();
+    for component in cwd.components() {
+        if component == std::path::Component::ParentDir {
+            normalized.pop();
+        } else {
+            normalized.push(component);
+        }
+    }
+    Ok(normalized)
+}
+
 pub(crate) fn boundary(cwd: &Path, report: &mut Report) -> PathBuf {
     for dir in cwd.ancestors() {
         match fs::symlink_metadata(dir.join(".git")) {
@@ -112,17 +131,18 @@ impl Scan<'_> {
                 self.report.skip(label, reason);
                 "skipped"
             }
-            Ok(true) => {
-                let Ok(key) = fs::canonicalize(&path) else {
-                    self.report.skip(label, "unreadable");
-                    return;
-                };
-                if !self.roots.insert(key) {
-                    return;
+            Ok(true) => match fs::canonicalize(&path) {
+                Ok(key) => {
+                    if !self.roots.insert(key) {
+                        return;
+                    }
+                    self.walk(&path, label, 0, false)
                 }
-                self.walk(&path, label, 0, false);
-                "read"
-            }
+                Err(_) => {
+                    self.report.skip(label, "unreadable");
+                    "skipped"
+                }
+            },
         };
         self.report.checked.push(crate::Checked {
             path: label.to_owned(),
@@ -130,17 +150,17 @@ impl Scan<'_> {
         });
     }
 
-    fn walk(&mut self, dir: &Path, label: &str, depth: usize, nested: bool) {
+    fn walk(&mut self, dir: &Path, label: &str, depth: usize, nested: bool) -> &'static str {
         let Ok(entries) = fs::read_dir(dir) else {
             self.report.skip(label, "unreadable");
-            return;
+            return "skipped";
         };
         let mut children = Vec::new();
         let mut has_manifest = false;
         for entry in entries {
             if self.entries == MAX_ENTRIES {
                 self.report.skip(label, "limit_reached");
-                return;
+                return "read";
             }
             self.entries += 1;
             let Ok(entry) = entry else {
@@ -171,7 +191,7 @@ impl Scan<'_> {
         for child in children {
             if depth >= MAX_DEPTH || self.entries >= MAX_ENTRIES {
                 self.report.skip(label, "limit_reached");
-                return;
+                return "read";
             }
             let Some(name) = child.file_name().and_then(|n| n.to_str()) else {
                 self.report.skip(label, "invalid_path");
@@ -184,6 +204,7 @@ impl Scan<'_> {
             let next = format!("{label}/{name}");
             self.walk(&child, &next, depth + 1, nested || has_manifest);
         }
+        "read"
     }
 
     fn inspect(
@@ -277,13 +298,8 @@ pub(crate) fn scan(
         return Ok(scan.finish());
     }
 
-    let cwd = std::path::absolute(context.cwd).map_err(|_| "Invalid working directory.")?;
-    if cwd.to_string_lossy().chars().any(char::is_control) {
-        return Err("Unexpected control character in the working directory.");
-    }
-    if !matches!(directory(&cwd), Ok(true)) {
-        return Err("Expected an existing local working directory without links.");
-    }
+    let cwd = working_directory(context.cwd)
+        .map_err(|_| "Expected an existing local working directory without links.")?;
     let root = boundary(&cwd, &mut scan.report);
     let scope = if scan.report.boundary == "repo" {
         "repo"

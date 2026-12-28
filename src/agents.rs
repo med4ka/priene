@@ -20,6 +20,18 @@ const SHARED: &str = ".agents/skills";
 const CLAUDE: &str = ".claude/skills";
 
 impl Agent {
+    /// Named profiles in the order used by the full inventory.
+    pub const ALL: [Self; 8] = [
+        Self::Codex,
+        Self::Claude,
+        Self::OpenCode,
+        Self::Antigravity,
+        Self::Gemini,
+        Self::Copilot,
+        Self::Hermes,
+        Self::Orca,
+    ];
+
     /// Stable CLI label. Custom roots never expose their absolute location.
     pub fn label(&self) -> &'static str {
         match self {
@@ -37,17 +49,7 @@ impl Agent {
 
     /// Resolve a CLI identifier. Unknown agents require an explicit root.
     pub fn named(name: &str) -> Option<Self> {
-        Some(match name {
-            "codex" => Self::Codex,
-            "claude-code" => Self::Claude,
-            "opencode" => Self::OpenCode,
-            "antigravity" => Self::Antigravity,
-            "gemini-cli" => Self::Gemini,
-            "github-copilot" => Self::Copilot,
-            "hermes" => Self::Hermes,
-            "orca" => Self::Orca,
-            _ => return None,
-        })
+        Self::ALL.into_iter().find(|agent| agent.label() == name)
     }
 
     pub(crate) fn project(&self) -> &'static [&'static str] {

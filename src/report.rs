@@ -7,6 +7,8 @@ use serde::Serialize;
 
 use crate::{Agent, Checked, Comparison, Report, Row, Warning};
 
+mod inventory;
+
 #[derive(Serialize)]
 struct Candidate {
     reason: &'static str,
@@ -41,6 +43,14 @@ impl NextStep {
 #[derive(Serialize)]
 #[serde(tag = "command", rename_all = "lowercase")]
 enum Details {
+    List {
+        profiles: Vec<inventory::Profile>,
+        rows: Vec<inventory::Skill>,
+    },
+    Doctor {
+        profiles: Vec<inventory::Profile>,
+        duplicates: Vec<inventory::Duplicate>,
+    },
     Explain {
         agent: &'static str,
         query: String,
@@ -232,6 +242,15 @@ impl Document {
 
     fn text(&self, out: &mut impl Write) -> io::Result<()> {
         match &self.details {
+            Details::List { profiles, rows } => {
+                inventory::list_text(out, self.status, profiles, rows)?;
+            }
+            Details::Doctor {
+                profiles,
+                duplicates,
+            } => {
+                inventory::doctor_text(out, self.status, profiles, duplicates)?;
+            }
             Details::Explain {
                 query,
                 boundary,

@@ -51,26 +51,43 @@ pub(crate) fn exists(path: &Path) -> Check<bool> {
     }
 }
 
+pub(crate) fn reserved(part: &str) -> bool {
+    let lower = part.to_ascii_lowercase();
+    lower.starts_with(".priene-")
+        || matches!(
+            lower.as_str(),
+            ".agents"
+                | ".agent"
+                | ".codex"
+                | ".claude"
+                | ".opencode"
+                | ".github"
+                | ".hermes"
+                | ".gemini"
+                | ".copilot"
+        )
+}
+
+// Apply the same prefix rules before saving and when reading an archive.
+pub(crate) fn project_component(part: &str) -> Check<()> {
+    component(part)?;
+    if reserved(part) {
+        return Err("invalid_scope");
+    }
+    Ok(())
+}
+
 // Match the selected directory against known roots without opening unrelated packages.
 fn scope(agent: &Agent, context: &Context<'_>, source: &Path) -> Check<(&'static str, String)> {
-    let cwd = std::path::absolute(context.cwd).map_err(io_error)?;
-    if !discovery::directory(&cwd)? {
-        return Err("invalid_cwd");
-    }
+    let cwd = discovery::working_directory(context.cwd).map_err(|_| "invalid_cwd")?;
     let mut report = Report::default();
     let root = discovery::boundary(&cwd, &mut report);
     if report.incomplete {
         return Err("unknown_boundary");
     }
+    // The home directory can also be the working directory. Its shared
+    // skill roots must retain their personal scope after a transfer.
     let mut roots = Vec::new();
-    for dir in cwd.ancestors() {
-        for suffix in agent.project() {
-            roots.push((dir.join(suffix), Some(dir)));
-        }
-        if dir == root {
-            break;
-        }
-    }
     if let Some(home) = context.home.filter(|p| p.is_absolute()) {
         for suffix in agent.personal() {
             roots.push((home.join(suffix), None));
@@ -81,10 +98,22 @@ fn scope(agent: &Agent, context: &Context<'_>, source: &Path) -> Check<(&'static
             roots.push((home.join("skills"), None));
         }
     }
-    for (location, project) in roots {
-        let Ok(relative) = source.strip_prefix(&location) else {
-            continue;
-        };
+    for dir in cwd.ancestors() {
+        for suffix in agent.project() {
+            roots.push((dir.join(suffix), Some(dir)));
+        }
+        if dir == root {
+            break;
+        }
+    }
+    let mut matching = roots.iter().filter(|(path, _)| source.starts_with(path));
+    if let Some((location, project)) = matching.next() {
+        // A repository nested in a personal skill root would make the same
+        // package eligible for two different restore destinations.
+        if matching.any(|(other, _)| other != location) {
+            return Err("ambiguous_layout");
+        }
+        let relative = source.strip_prefix(location).map_err(|_| "outside_scope")?;
         let depth = relative.components().count();
         if !(1..=8).contains(&depth) || (*agent == Agent::Antigravity && depth != 1) {
             return Err("ambiguous_layout");
@@ -97,7 +126,7 @@ fn scope(agent: &Agent, context: &Context<'_>, source: &Path) -> Check<(&'static
         if let Some(project) = project {
             let prefix = project.strip_prefix(&root).map_err(|_| "invalid_scope")?;
             for part in prefix.iter() {
-                component(part.to_str().ok_or("unsafe_name")?)?;
+                project_component(part.to_str().ok_or("unsafe_name")?)?;
             }
             return Ok(("project", prefix.to_string_lossy().replace('\\', "/")));
         }

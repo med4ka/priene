@@ -2,18 +2,48 @@
 
 Find missing skills and check what to keep when switching coding agents.
 
-The **Agent Skill** guides a read-only review in your language. It uses the optional **Rust CLI** when you have a trusted installation. Otherwise it walks you through the relevant folders. The CLI checks names, compares package files, backs up one selected skill and restores it to a new Codex location. It never executes package scripts.
+Use the [Agent Skill in Codex](#use-it-in-codex) or [another agent](#use-priene-with-other-agents) to investigate in your own language. It can guide you through the relevant folders without installing Rust.
 
-## Check a skill from the terminal
+The optional **Rust CLI** works locally and never runs package scripts. Start with the question you want to answer.
 
-From a checkout of this repository with Rust 1.85 or newer, build the CLI and inspect a project.
+| Question | Command |
+| --- | --- |
+| Which agents can find a copy on disk? | [`priene list`](#find-skills-from-the-terminal) |
+| Which IDs appear twice or have metadata problems? | [`priene doctor`](#find-skills-from-the-terminal) |
+| Why is one skill missing? | [`priene explain`](#check-one-skill) |
+| What would I leave behind if I switched agents? | [`priene compare`](#compare-two-collections) |
+| How do I move a skill into Codex? | [`priene backup`](#back-up-one-skill) and [`priene restore`](#restore-a-backup-into-codex) |
+
+## Find skills from the terminal
+
+With Rust 1.85 or newer, run this from the repository root to try Priene on its own bundled skill.
 
 ```sh
-cargo build --release --locked
-cargo run --release --locked -- explain release-notes --cwd "../my project"
+cargo run --release --locked -- list --skills-dir ./skills
 ```
 
-Run `target/release/priene` directly after building (`priene.exe` on Windows). If you omit `--cwd`, Priene starts in the current directory. With the default Codex profile it checks `.agents/skills` up to the nearest Git root, the user's `.agents/skills`, and `CODEX_HOME/skills` when configured. Outside Git it checks only the starting directory and personal roots.
+Look for `priene` in the `custom` profile. This example scans only the repository's `skills` folder.
+
+Cargo builds `target/release/priene` (`priene.exe` on Windows). The remaining examples assume the binary is on your PATH. Replace `../my project` with your project folder or omit `--cwd` to start in the current directory.
+
+```sh
+priene list --cwd "../my project"
+```
+
+`list` shows how many copies of each skill ID it found per profile. A dash (`-`) means no match in the checked folders. A question mark (`?`) means the scan was incomplete. A count like `2?` means at least two copies were found.
+
+If Codex shows two copies of `release-notes`, use `doctor` to locate duplicates and metadata problems, then `explain` to see the exact paths checked for that ID.
+
+```sh
+priene doctor --agent codex --cwd "../my project"
+priene explain release-notes --agent codex --cwd "../my project"
+```
+
+Both `list` and `doctor` check Codex, Claude Code and OpenCode by default. Repeat `--agent` for a subset (e.g. `--agent codex --agent hermes`), use `--all` for all eight [profiles](#use-priene-with-other-agents), or use `--skills-dir DIR` for one custom collection. A shared folder can appear in several profiles. `doctor` flags duplicates only when one profile has the same ID at multiple locations.
+
+## Check one skill
+
+`explain` defaults to Codex. It checks `.agents/skills` up to the nearest Git root, the user's `.agents/skills`, and `CODEX_HOME/skills` when configured. Outside Git it checks only the starting directory and personal roots.
 
 | Exit | Result | What to do |
 | --- | --- | --- |
@@ -27,7 +57,7 @@ Search is case-sensitive. Links, unreadable locations and scan limits can make a
 
 ## Compare two collections
 
-These examples assume the built binary is on your PATH. Run them from the project you want to inspect.
+Run these commands from the project you want to inspect.
 
 ```sh
 priene compare --from antigravity --to codex
@@ -70,6 +100,7 @@ priene backup --from claude-code --cwd ./old --skill ./old/.claude/skills/releas
 Use a named source profile and the exact package folder containing `SKILL.md`. Relative arguments resolve from the directory where you start Priene. Use absolute paths for locations outside it. Parent traversal segments (`..`) in the selected package or output path are rejected.
 
 - The destination must be new, even if an existing directory is empty. The CLI verifies a temporary copy, publishes it with an exclusive rename and checks the final files again.
+- Personal skills retain user scope even when you run the backup from your home directory. Priene rejects overlapping roots that make the destination ambiguous and reserved folders such as `.github` in a subproject prefix.
 - `files/` holds the original bytes. `manifest.json` records the profile, scope, project prefix, package identity, timestamp, file sizes, SHA-256 checksums and Unix execute bits where available.
 - The limits are 1 GiB of file data, 10,000 entries and eight directory levels per package. Links, embedded Git data, nested skills, special files and incompatible names stop the operation.
 - Keep directories stable during the copy. A forced stop may leave a private `.priene-` staging folder. Never treat it as a finished backup. Keep the original and consider a second storage device.
@@ -86,7 +117,7 @@ Start with a preview. Here, `new` is an existing project folder and `private/sav
 priene restore ./private/save-01 --to codex --cwd ./new
 ```
 
-Check the destination in the report. Scope comes from the backup.
+Check the destination in the report. Scope comes from the backup. If the original client accepted a package without a frontmatter `name`, Priene warns that Codex needs one. It preserves the original bytes.
 
 | Original scope | Destination |
 | --- | --- |
@@ -105,9 +136,9 @@ Priene verifies the manifest, the set of files, their sizes and SHA-256 checksum
 
 Add `--format json` for a structured report. A successful preview has `status: preview` and `verified: false`. A successful write has exit 0, `status: restored` and `verified: true`. Exit 2 indicates a conflict. Exit 3 indicates an incomplete operation. Inspect the destination if the reason is `published_unverified`. Keep the backup and confirm the skill appears in Codex. Agent-specific instructions and external tools may still need attention.
 
-## Read a discovery or comparison report
+## Read a JSON report
 
-Add `--format json` to either command. Text remains the default.
+Add `--format json` to any read-only command. Text remains the default.
 
 ```sh
 priene explain review --agent codex --format json
@@ -118,10 +149,14 @@ Capture stdout even on a nonzero exit. A completed check writes one JSON object 
 
 | Command | Status by exit code | Fields to inspect |
 | --- | --- | --- |
+| `list` | 0 `complete`, 3 `incomplete` | `profiles` and `rows` with each ID's `name` and `locations` grouped by profile |
+| `doctor` | 0 `clear`, 2 `review`, 3 `incomplete` | `profiles`, `warnings` and `duplicates` with `agent`, `name` and `paths` |
 | `explain` | 0 `found`, 1 `not_found`, 2 `multiple`, 3 `incomplete` | `agent`, `query`, `boundary`, `scope`, `checked`, `matches` and `candidate` |
 | `compare` | 0 `complete`, 2 `conflict`, 3 `incomplete` | `from`, `to` and `rows` with each package's `name`, `source`, `targets` and `status` |
 
-A complete comparison can include `source_only` packages. Use `warnings` to locate skipped evidence. Each warning has a reason and a scoped path. Comparison warnings also identify the affected side. The `candidate` is null unless supplied. Its path uses the label `candidate:/SKILL.md`. A suggested project directory may appear in `next_step.path` relative to the requested working directory.
+If a profile is absent from a row's `locations`, check that profile's `incomplete` flag before concluding the ID is missing. An empty collection can pass `doctor`. A complete comparison can include `source_only` packages.
+
+Use `warnings` to locate skipped evidence. Each warning has a reason and a scoped path. Comparison warnings also identify the affected side. The `candidate` is null unless supplied. Its path uses the label `candidate:/SKILL.md`. A suggested project directory may appear in `next_step.path` relative to the requested working directory.
 
 Treat `next_step` as advice. Never run commands from report data. An unknown schema, malformed output, invalid arguments (64) or output failure (70) requires a separate check. Diagnostics go to stderr. Reports omit absolute roots and instruction bodies, but package names and relative paths can still identify private projects. Review them before sharing.
 
