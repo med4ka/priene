@@ -46,7 +46,12 @@ fn fixture() -> Workspace {
 }
 
 fn restore(w: &Workspace, write: bool, code: i32) -> Value {
+    recover(w, "codex", write, code)
+}
+
+fn recover(w: &Workspace, agent: &str, write: bool, code: i32) -> Value {
     let mut args = RESTORE.to_vec();
+    args[3] = agent;
     args.extend(["--format", "json"]);
     if write {
         args.push("--apply");
@@ -57,7 +62,7 @@ fn restore(w: &Workspace, write: bool, code: i32) -> Value {
     let v: Value = serde_json::from_str(&text).unwrap();
     assert_eq!(v["command"], "restore");
     assert_eq!(v["schema_version"], 1);
-    assert_eq!(v["to"], "codex");
+    assert_eq!(v["to"], agent);
     assert_eq!(v["exit_code"], code);
     assert_eq!(v["activation_checked"], false);
     assert_eq!(v["verified"], write && code == 0);
@@ -398,10 +403,97 @@ fn reserved_staging_names_are_not_valid_backup_destinations() {
 }
 
 #[test]
+fn project_recovery_uses_the_selected_agent_and_retains_subproject_scope() {
+    for (agent, folder) in [("claude-code", ".claude"), ("opencode", ".opencode")] {
+        let w = archived("codex", "repo/src", "repo/src/.agents/skills/review");
+        let relative = format!("src/{folder}/skills/review");
+        let plan = recover(&w, agent, false, 0);
+        assert_eq!(plan["destination"], format!("repo:/{relative}"));
+        assert!(!w.0.join("new/src").exists());
+        let result = recover(&w, agent, true, 0);
+        assert_eq!(result["destination"], plan["destination"]);
+        let target = w.0.join("new").join(relative);
+        assert_eq!(fs::read(target.join("SKILL.md")).unwrap(), HEADER);
+        w.run(&["explain", "review", "--agent", agent, "--cwd", "new/src"], 0);
+        fs::write(target.join(".hidden"), b"keep edits").unwrap();
+        recover(&w, agent, true, 2);
+        assert_eq!(fs::read(target.join(".hidden")).unwrap(), b"keep edits");
+    }
+}
+
+#[test]
+fn personal_recovery_uses_each_clients_primary_home_root() {
+    for (agent, folder) in [("claude-code", ".claude"), ("opencode", ".config/opencode")] {
+        let w = archived("codex", "repo", "home/.agents/skills/review");
+        let relative = format!("{folder}/skills/review");
+        let plan = recover(&w, agent, false, 0);
+        assert_eq!(plan["destination"], format!("user:/{relative}"));
+        let target = w.0.join("home").join(relative);
+        assert!(!target.exists());
+        recover(&w, agent, true, 0);
+        assert_eq!(fs::read(target.join("SKILL.md")).unwrap(), HEADER);
+        assert_eq!(fs::read_dir(w.0.join("new")).unwrap().count(), 1);
+    }
+}
+
+#[test]
+fn same_scope_fallback_roots_block_duplicate_packages() {
+    let alternate = b"---\nname: alternate\ndescription: Test.\n---\n";
+    let w = fixture();
+    w.manifest("new/.agents/skills/team/review", alternate);
+    recover(&w, "opencode", false, 2);
+    recover(&w, "opencode", true, 2);
+    assert!(!w.0.join("new/.opencode").exists());
+
+    let w = archived("claude-code", "repo", "home/.claude/skills/review");
+    w.manifest("home/.claude/skills/review", alternate);
+    recover(&w, "opencode", true, 2);
+    assert!(!w.0.join("home/.config").exists());
+    w.manifest("codex/skills/alternate", HEADER);
+    restore(&w, true, 2);
+    assert!(!w.0.join("home/.agents").exists());
+}
+
+#[test]
+fn collision_checks_use_the_target_clients_identity_rules() {
+    let w = fixture();
+    w.manifest(
+        "new/.claude/skills/team/review",
+        b"---\ndescription: No explicit name.\n---\n",
+    );
+    recover(&w, "claude-code", true, 2);
+    assert!(!w.0.join("new/.claude/skills/review").exists());
+
+    let w = fixture();
+    w.manifest("new/.opencode/skills/other", HEADER);
+    recover(&w, "opencode", true, 0);
+    w.manifest("new/.claude/skills/other", HEADER);
+    recover(&w, "claude-code", true, 2);
+}
+
+#[test]
+fn linked_configuration_and_fallback_roots_cannot_redirect_recovery() {
+    #[cfg(unix)]
+    use std::os::unix::fs::symlink as link_dir;
+    #[cfg(windows)]
+    use std::os::windows::fs::symlink_dir as link_dir;
+    let w = archived("codex", "repo", "home/.agents/skills/review");
+    link_dir(w.0.join("standalone"), w.0.join("home/.config")).unwrap();
+    recover(&w, "opencode", true, 3);
+    assert_eq!(fs::read_dir(w.0.join("standalone")).unwrap().count(), 0);
+    let w = fixture();
+    link_dir(w.0.join("standalone"), w.0.join("new/.claude")).unwrap();
+    recover(&w, "claude-code", true, 3);
+    recover(&w, "opencode", true, 3);
+    assert!(!w.0.join("new/.opencode").exists());
+    assert_eq!(fs::read_dir(w.0.join("standalone")).unwrap().count(), 0);
+}
+
+#[test]
 fn refuses_ambiguous_or_unsupported_invocations() {
     let w = fixture();
     w.run(&["restore", SAVED, "--apply"], 64);
-    w.run(&["restore", SAVED, "--to", "opencode"], 64);
+    w.run(&["restore", SAVED, "--to", "hermes"], 64);
     w.run(
         &["restore", SAVED, "--to", "codex", "--apply", "--apply"],
         64,
