@@ -93,6 +93,25 @@ def launch(root, env, args, expected=0):
     return report, (elapsed, peak)
 
 
+def inventory_checks(root, env):
+    """Check shared profile counts and per-client duplicates on the installed binary."""
+    args = ["--cwd", "project", "--all"]
+    listing, listed = launch(root, env, ["list", *args])
+    require(len(listing["profiles"]) == 8 and len(listing["rows"]) == 100,
+            "Expected one row per ID across eight profiles")
+    require(all(len(row["locations"]["codex"]) == 1
+                and len(row["locations"]["opencode"]) == 2 for row in listing["rows"]),
+            "Inventory lost a location")
+    health, checked = launch(root, env, ["doctor", *args], 2)
+    groups = {(g["agent"], g["name"]) for g in health["duplicates"]}
+    expected = {(agent, row["name"]) for agent in ("opencode", "github-copilot")
+                for row in listing["rows"]}
+    require(groups == expected and len(health["duplicates"]) == 200,
+            "Duplicates must be grouped within each profile")
+    print("INVENTORY", json.dumps({"list_ms": listed[0], "list_peak": listed[1],
+                                  "doctor_ms": checked[0], "doctor_peak": checked[1]}))
+
+
 def digest_tree(path):
     result = {}
     for item in path.rglob("*"):
@@ -159,6 +178,7 @@ def main():
         summary.update(binary_bytes=installed.stat().st_size, os=platform.platform(),
                        sha256=hashlib.sha256(installed.read_bytes()).hexdigest())
         print("SAMPLES", json.dumps(samples), flush=True)
+        inventory_checks(root, env)
         summary.update(recovery(root, env))
         print("BENCH", json.dumps(summary), flush=True)
         require(summary["binary_bytes"] <= 10 * MIB, "Binary exceeds 10 MiB")

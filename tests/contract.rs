@@ -342,6 +342,47 @@ fn empty_profiles_are_valid_and_all_profiles_are_opt_in() {
 }
 
 #[test]
+fn overlapping_search_roots_do_not_invent_duplicate_skills() {
+    let w = Workspace::isolated();
+    let cwd = "repo/.agents/skills/vendor";
+    w.skill(cwd);
+    for command in ["list", "doctor"] {
+        let args = [command, "--agent", "codex", "--cwd", cwd];
+        let result = report(&w, &args, 3);
+        assert_eq!(result["profiles"][0]["packages"], 1);
+        assert_eq!(result["warnings"][0]["reason"], "overlapping_roots");
+        if command == "doctor" {
+            assert_eq!(result["duplicates"], serde_json::json!([]));
+        }
+    }
+}
+
+#[test]
+fn inventory_uses_personal_scope_at_home_even_when_it_is_also_the_cwd() {
+    let w = Workspace::isolated();
+    w.skill("home");
+    let value = report(&w, &["list", "--agent", "codex", "--cwd", "home"], 0);
+    assert_eq!(
+        value["rows"][0]["locations"]["codex"],
+        serde_json::json!(["user:/.agents/skills/review"])
+    );
+}
+
+#[test]
+fn partial_counts_and_empty_cells_are_distinct_in_text() {
+    let w = Workspace::isolated();
+    w.skill("repo");
+    w.manifest("repo/.agents/skills/broken", b"no header");
+    let text = w.run(&["list", "--cwd", "repo"], 3);
+    let row = text.lines().find(|s| s.ends_with("  review")).unwrap();
+    let cells: Vec<_> = row.split_whitespace().collect();
+    assert_eq!(cells, ["1?", "-", "1?", "review"]);
+    let text = w.run(&["doctor", "--cwd", "repo"], 3);
+    assert!(text.contains("SKILL.md"));
+    assert!(text.contains("frontmatter"));
+}
+
+#[test]
 fn inventory_options_are_read_only_and_require_unambiguous_profiles() {
     let w = Workspace::isolated();
     for command in ["doctor", "list"] {

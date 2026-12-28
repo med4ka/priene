@@ -26,6 +26,9 @@ fn claude_only_skills_are_preserved_and_hidden_script_changes_conflict() {
     }
     package(&w, "repo/.claude/skills", "private");
     let text = compare(&w, "claude-code", "codex", 2);
+    assert!(text.contains("1 source only"));
+    assert!(text.contains("1 identical"));
+    assert!(text.contains("1 conflict"));
     assert!(text.contains("source_only private"));
     assert!(text.contains("identical same"));
     assert!(text.contains("conflict review"));

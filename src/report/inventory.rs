@@ -90,7 +90,9 @@ impl Survey {
         let incomplete = profiles.iter().any(|p| p.incomplete);
         let orca = profiles.iter().any(|p| p.agent == "orca");
         let review = !warnings.is_empty()
-            || ids.values().any(|locations| locations.values().any(|paths| paths.len() > 1));
+            || ids
+                .values()
+                .any(|locations| locations.values().any(|paths| paths.len() > 1));
         let details = if doctor {
             let mut duplicates = Vec::new();
             for (name, locations) in ids {
