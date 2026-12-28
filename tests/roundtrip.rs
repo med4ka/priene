@@ -414,7 +414,10 @@ fn project_recovery_uses_the_selected_agent_and_retains_subproject_scope() {
         assert_eq!(result["destination"], plan["destination"]);
         let target = w.0.join("new").join(relative);
         assert_eq!(fs::read(target.join("SKILL.md")).unwrap(), HEADER);
-        w.run(&["explain", "review", "--agent", agent, "--cwd", "new/src"], 0);
+        w.run(
+            &["explain", "review", "--agent", agent, "--cwd", "new/src"],
+            0,
+        );
         fs::write(target.join(".hidden"), b"keep edits").unwrap();
         recover(&w, agent, true, 2);
         assert_eq!(fs::read(target.join(".hidden")).unwrap(), b"keep edits");

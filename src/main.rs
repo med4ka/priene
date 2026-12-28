@@ -4,6 +4,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use priene::report::Document;
+use priene::passport;
 use priene::{Agent, Context};
 
 const USAGE: &str = "Usage:
@@ -12,7 +13,10 @@ const USAGE: &str = "Usage:
   priene explain NAME [--agent AGENT | --skills-dir DIR] [--candidate DIR]
   priene compare (--from AGENT | --from-dir DIR) (--to AGENT | --to-dir DIR)
   priene backup --from AGENT --skill DIR --out NEW_DIR [--apply]
-  priene restore BACKUP_DIR --to codex [--apply]
+  priene passport export [--agent AGENT | --skills-dir DIR] [--out FILE] [--apply]
+  priene passport check [FILE] [--agent AGENT | --skills-dir DIR]
+  priene passport diff OLD_FILE NEW_FILE [--format text|json]
+  priene restore BACKUP_DIR --to codex|claude-code|opencode [--apply]
   Options: --cwd DIR, --format text|json
   list and doctor default to codex, claude-code and opencode. Repeat --agent to select profiles.
   Agents: codex, claude-code, opencode, antigravity, gemini-cli, github-copilot, hermes, orca";
@@ -42,6 +46,8 @@ fn options(args: impl Iterator<Item = OsString>, command: &str) -> Result<Option
     let compare = command == "compare";
     let backup = command == "backup";
     let restore = command == "restore";
+    let export = command == "export";
+    let single = matches!(command, "explain" | "export" | "check");
     let mut parsed = Options::default();
     let mut args = args;
     while let Some(flag) = args.next() {
@@ -49,7 +55,7 @@ fn options(args: impl Iterator<Item = OsString>, command: &str) -> Result<Option
             parsed.profiles = Agent::ALL.to_vec();
             continue;
         }
-        if (backup || restore) && flag == "--apply" && !parsed.apply {
+        if (backup || restore || export) && flag == "--apply" && !parsed.apply {
             parsed.apply = true;
             continue;
         }
@@ -60,7 +66,7 @@ fn options(args: impl Iterator<Item = OsString>, command: &str) -> Result<Option
             .ok_or("Missing option value.")?;
         let flag = flag.to_str().ok_or("Invalid flag.")?;
         match flag {
-            "--cwd" if parsed.cwd.is_none() => parsed.cwd = Some(value.into()),
+            "--cwd" if command != "diff" && parsed.cwd.is_none() => parsed.cwd = Some(value.into()),
             "--format" if parsed.json.is_none() => {
                 parsed.json = Some(match value.to_str() {
                     Some("json") => true,
@@ -83,17 +89,17 @@ fn options(args: impl Iterator<Item = OsString>, command: &str) -> Result<Option
             "--skills-dir" if inventory && parsed.profiles.is_empty() => {
                 parsed.profiles.push(Agent::Custom(value.into()));
             }
-            "--agent" if command == "explain" && parsed.from.is_none() => {
+            "--agent" if single && parsed.from.is_none() => {
                 parsed.from = Some(profile(&value)?)
             }
-            "--skills-dir" if command == "explain" && parsed.from.is_none() => {
+            "--skills-dir" if single && parsed.from.is_none() => {
                 parsed.from = Some(Agent::Custom(value.into()));
             }
             "--from" if (compare || backup) && parsed.from.is_none() => {
                 parsed.from = Some(profile(&value)?)
             }
             "--skill" if backup && parsed.skill.is_none() => parsed.skill = Some(value.into()),
-            "--out" if backup && parsed.out.is_none() => parsed.out = Some(value.into()),
+            "--out" if (backup || export) && parsed.out.is_none() => parsed.out = Some(value.into()),
             "--from-dir" if compare && parsed.from.is_none() => {
                 parsed.from = Some(Agent::Custom(value.into()));
             }
@@ -109,14 +115,30 @@ fn options(args: impl Iterator<Item = OsString>, command: &str) -> Result<Option
     Ok(parsed)
 }
 
+fn positional(value: &OsString) -> bool {
+    !value.is_empty() && !value.as_encoded_bytes().starts_with(b"--")
+}
+
 fn run() -> Result<u8, &'static str> {
-    let mut args = env::args_os().skip(1);
+    let mut args = env::args_os().skip(1).peekable();
     let command = args.next();
     let command = command
         .as_deref()
         .and_then(|v| v.to_str())
         .ok_or("Missing command.")?;
-    let mut archive = None;
+    let subcommand;
+    let command = match command {
+        "passport" => {
+            subcommand = args.next();
+            match subcommand.as_deref().and_then(OsStr::to_str) {
+                Some(action @ ("export" | "check" | "diff")) => action,
+                _ => return Err("Expected passport export, check or diff."),
+            }
+        }
+        "export" | "check" | "diff" => return Err("Use priene passport for inventories."),
+        other => other,
+    };
+    let mut files = Vec::new();
     let name = match command {
         "--help" | "-h" => {
             println!("{USAGE}");
@@ -126,16 +148,20 @@ fn run() -> Result<u8, &'static str> {
             let name = args.next().ok_or("Missing skill name.")?;
             Some(name.into_string().map_err(|_| "Invalid skill name.")?)
         }
-        "list" | "doctor" | "compare" | "backup" => None,
-        "restore" => {
-            let path = args
-                .next()
-                .filter(|p| !p.is_empty() && !p.as_encoded_bytes().starts_with(b"--"))
-                .ok_or("Missing backup directory.")?;
-            archive = Some(PathBuf::from(path));
+        "list" | "doctor" | "compare" | "backup" | "export" => None,
+        "restore" | "check" | "diff" => {
+            while let Some(file) = args.next_if(positional) {
+                files.push(PathBuf::from(file));
+            }
+            match command {
+                "restore" if files.len() != 1 => return Err("Expected a backup directory."),
+                "check" if files.len() > 1 => return Err("Expected at most one passport."),
+                "diff" if files.len() != 2 => return Err("Expected two passports."),
+                _ => {}
+            }
             None
         }
-        _ => return Err("Expected list, doctor, explain, compare, backup or restore."),
+        _ => return Err("Expected list, doctor, explain, compare, passport, backup or restore."),
     };
     let opts = options(args, command)?;
     let cwd = opts.cwd.unwrap_or_else(|| PathBuf::from("."));
@@ -161,11 +187,22 @@ fn run() -> Result<u8, &'static str> {
             Document::list(agents, &context)?
         };
         report.write(stdout, json)
-    } else if let Some(path) = archive {
-        if opts.to != Some(Agent::Codex) {
-            return Err("Restore requires --to codex.");
-        }
-        priene::restore::restore(&context, &path, opts.apply).write(stdout, json)
+    } else if command == "diff" {
+        passport::diff(&files[0], &files[1]).write(stdout, json)
+    } else if matches!(command, "export" | "check") {
+        let agent = opts.from.unwrap_or(Agent::Codex);
+        let path = opts.out.or_else(|| files.pop()).unwrap_or_else(|| "priene-passport.json".into());
+        let report = if command == "export" {
+            passport::export(&agent, &context, &path, opts.apply)
+        } else {
+            passport::check(&agent, &context, &path)
+        };
+        report.write(stdout, json)
+    } else if command == "restore" {
+        let Some(to @ (Agent::Codex | Agent::Claude | Agent::OpenCode)) = opts.to else {
+            return Err("Restore requires --to codex, claude-code or opencode.");
+        };
+        priene::restore::restore_to(&context, &files[0], opts.apply, &to).write(stdout, json)
     } else if command == "backup" {
         let from = opts.from.ok_or("Missing source profile.")?;
         let skill = opts.skill.ok_or("Missing skill directory.")?;

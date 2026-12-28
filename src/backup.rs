@@ -168,6 +168,10 @@ fn destination(path: &Path, source: &Path, context: &Context<'_>) -> Check<()> {
             return Err("unsafe_destination");
         }
     }
+    outside_skill_roots(path, context)
+}
+
+pub(crate) fn outside_skill_roots(path: &Path, context: &Context<'_>) -> Check<()> {
     // Check the proposed leaf too, so creating a new discovery root is forbidden.
     for dir in path.ancestors() {
         let leaf = dir.file_name().and_then(|s| s.to_str()).unwrap_or_default();
@@ -246,7 +250,7 @@ fn plan(agent: &Agent, context: &Context<'_>, source: &Path) -> Check<Inventory>
     })
 }
 
-fn same_dir(path: &Path, identity: &Handle) -> bool {
+pub(crate) fn same_dir(path: &Path, identity: &Handle) -> bool {
     matches!(discovery::directory(path), Ok(true))
         && Handle::from_path(path).is_ok_and(|current| &current == identity)
 }

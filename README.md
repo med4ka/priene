@@ -12,7 +12,8 @@ The optional **Rust CLI** works locally and never runs package scripts. Start wi
 | Which IDs appear twice or have metadata problems? | [`priene doctor`](#find-skills-from-the-terminal) |
 | Why is one skill missing? | [`priene explain`](#check-one-skill) |
 | What would I leave behind if I switched agents? | [`priene compare`](#compare-two-collections) |
-| How do I move a skill into Codex? | [`priene backup`](#back-up-one-skill) and [`priene restore`](#restore-a-backup-into-codex) |
+| What changed since I last checked? | [`priene passport`](#track-changes-with-a-skill-passport) |
+| How do I move a skill to Codex, Claude Code or OpenCode? | [`priene backup`](#back-up-one-skill) and [`priene restore`](#restore-a-backup) |
 
 ## Find skills from the terminal
 
@@ -83,6 +84,31 @@ Comparison exits with 3 for incomplete evidence, 2 for a conflict, 0 otherwise, 
 
 A comparison reads local package files including hidden files. It skips links, avoids embedded Git data and compares at most 128 MiB per pair. Keep the directories stable during inspection.
 
+## Track changes with a Skill Passport
+
+A passport records one profile's inventory in a portable JSON file. Before a move, preview the export and choose a new file in an existing private directory outside skill folders. Skill IDs and digests can reveal what you use.
+
+```sh
+priene passport export --agent claude-code --cwd ./old --out ./private/before.json
+```
+
+After reviewing the preview, add `--apply` to save. Then check the new project against the saved inventory.
+
+```sh
+priene passport export --agent claude-code --cwd ./old --out ./private/before.json --apply
+priene passport check ./private/before.json --agent codex --cwd ./new
+```
+
+Both commands default to `codex` and `priene-passport.json`. Select the same profile to check for local edits, a different profile to check a move, or `--skills-dir DIR` for one custom collection. Client IDs can differ across profiles. If you already saved two passports, compare them without scanning live folders.
+
+```sh
+priene passport diff ./private/before.json ./private/after.json
+```
+
+Entries are sorted by ID and include scope (`project`, `user` or `custom`) and a SHA-256 digest of relative file names and bytes, including hidden files. The passport omits paths, source URLs, timestamps, permission bits and file contents. It cannot recover files or establish authenticity. Keep a [backup](#back-up-one-skill) for recovery.
+
+Use `--format json` for a report with `schema_version` 1, `command` set to `passport` and `action` set to `export`, `check` or `diff`. Export exits with 0 for a preview or save and 2 for an existing destination. Check and diff exit with 0 for no changes and 2 for changes. Rows show `unchanged`, `added`, `missing`, `modified`, `scope_changed` or `conflict` for a changed group of duplicates. Exit 3 means incomplete evidence. Resolve the problem before drawing conclusions.
+
 ## Back up one skill
 
 Choose an existing private parent folder outside Git repositories and skill locations. In this example, `old` is your project and `private` is its sibling. Run from their parent directory. Replace the paths with your own.
@@ -109,7 +135,7 @@ Use a named source profile and the exact package folder containing `SKILL.md`. R
 
 Append `--format json` to read the backup result. Check `command` is `backup`, `schema_version` is 1 and `mode` matches `preview` or `apply`. Only exit 0 with `status` equal to `saved` and `verified` equal to true confirms a completed save. A preview returns 0 with `verified` false. Exit 2 signals an existing destination. Exit 3 signals an incomplete check or write. Inspect `reason` before retrying. For `published_unverified`, keep the original and inspect the destination separately.
 
-## Restore a backup into Codex
+## Restore a backup
 
 You can recover a saved package offline even if the original project is gone. Use a backup you trust. Checksums detect differences from the manifest. Anyone who can replace both the manifest and the files can also change their contents.
 
@@ -119,15 +145,15 @@ Start with a preview. Here, `new` is an existing project folder and `private/sav
 priene restore ./private/save-01 --to codex --cwd ./new
 ```
 
-Check the destination in the report. Scope comes from the backup. If the original client accepted a package without a frontmatter `name`, Priene warns that Codex needs one. It preserves the original bytes.
+Choose the target with `--to`. Each destination below receives the original package folder. Project restores start at the nearest Git root or the selected directory outside Git and preserve the saved subproject prefix. Personal restores use the current user's home regardless of `--cwd`.
 
-| Original scope | Destination |
-| --- | --- |
-| Project | `.agents/skills/<folder>` under the nearest Git root, or the selected folder outside Git |
-| Subproject | The same relative project prefix under that root, followed by `.agents/skills/<folder>` |
-| Personal | `~/.agents/skills/<folder>` for the current user, independent of `--cwd` |
+| Target | Project destination | Personal destination |
+| --- | --- | --- |
+| `codex` | `.agents/skills` | `~/.agents/skills` |
+| `claude-code` | `.claude/skills` | `~/.claude/skills` |
+| `opencode` | `.opencode/skills` | `~/.config/opencode/skills` |
 
-If the preview matches your intent, add `--apply`. For a project-level `release-notes` package you can then check discovery.
+Review the destination and warnings. For example, a Codex restore warns if the original manifest lacks a frontmatter `name`. Priene preserves the original bytes. If the preview matches your intent, add `--apply` and then check discovery in the target profile.
 
 ```sh
 priene restore ./private/save-01 --to codex --cwd ./new --apply
@@ -136,7 +162,7 @@ priene explain release-notes --agent codex --cwd ./new
 
 Priene verifies the manifest, the set of files, their sizes and SHA-256 checksums. It checks Unix execute bits when available. Temporary folders starting with `.priene-` are reserved for unfinished work. The copy is staged outside active skill roots and published only to a new path. Existing folders, even empty ones, are preserved.
 
-Add `--format json` for a structured report. A successful preview has `status: preview` and `verified: false`. A successful write has exit 0, `status: restored` and `verified: true`. Exit 2 indicates a conflict. Exit 3 indicates an incomplete operation. Inspect the destination if the reason is `published_unverified`. Keep the backup and confirm the skill appears in Codex. Agent-specific instructions and external tools may still need attention.
+Add `--format json` for a structured report. A successful preview has `status: preview` and `verified: false`. A successful write has exit 0, `status: restored` and `verified: true`. Exit 2 indicates a conflict. Exit 3 indicates an incomplete operation. Inspect the destination if the reason is `published_unverified`. Keep the backup and confirm the skill appears in the target client. Agent-specific instructions and external tools may still need attention.
 
 ## Read a JSON report
 

@@ -1,4 +1,4 @@
-//! Restore a verified package into a new Codex location without reading its origin.
+//! Restore a verified package into a new client location without reading its origin.
 
 use std::fs;
 use std::io::{self, Read, Write};
@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 
-use crate::backup::{self, Inventory, exists, project_component, reserved};
+use crate::backup::{self, Inventory, exists, project_component};
 use crate::integrity::{self, Check, component, io_error};
 use crate::{Agent, Context, Report, discovery, manifest};
 
@@ -93,14 +93,16 @@ impl Archive {
     }
 }
 
-struct Destination {
+struct Destination<'a> {
+    agent: &'a Agent,
+    roots: Vec<PathBuf>,
     base: PathBuf,
     package: PathBuf,
     label: String,
 }
 
-impl Destination {
-    fn resolve(archive: &Archive, context: &Context<'_>) -> Check<Self> {
+impl<'a> Destination<'a> {
+    fn resolve(archive: &Archive, context: &Context<'_>, agent: &'a Agent) -> Check<Self> {
         let data = &archive.data;
         let (base, label) = if data.scope == "user" {
             let home = context
@@ -136,39 +138,42 @@ impl Destination {
             if exists(&dir.join("SKILL.md"))? {
                 return Err("nested_manifest");
             }
-            if dir
-                .file_name()
-                .and_then(|n| n.to_str())
-                .is_some_and(|n| n.eq_ignore_ascii_case("skills"))
-                && dir
-                    .parent()
-                    .and_then(Path::file_name)
-                    .and_then(|n| n.to_str())
-                    .is_some_and(reserved)
-            {
-                return Err("unsafe_destination");
-            }
         }
+        let scope = base.join(&data.project_prefix);
+        backup::outside_skill_roots(&scope, context)?;
         // A project rooted at the user's home would install a global skill.
         if data.scope == "project" {
             if let Some(home) = context.home.filter(|h| h.is_absolute()) {
-                let project = base.join(&data.project_prefix);
-                if project == home
-                    || (discovery::directory(&project)?
+                if scope == home
+                    || (discovery::directory(&scope)?
                         && discovery::directory(home)?
-                        && same_file::is_same_file(&project, home).map_err(io_error)?)
+                        && same_file::is_same_file(&scope, home).map_err(io_error)?)
                 {
                     return Err("ambiguous_scope");
                 }
             }
         }
+        // Write only to the primary root. Other roots in this scope may
+        // already provide the same skill even when the primary is absent.
+        let locations = if data.scope == "user" {
+            agent.personal()
+        } else {
+            agent.project()
+        };
+        let mut roots: Vec<_> = locations.iter().map(|root| scope.join(root)).collect();
+        if data.scope == "user" && *agent == Agent::Codex {
+            if let Some(home) = context.codex_home.filter(|dir| !dir.as_os_str().is_empty()) {
+                roots.push(home.join("skills"));
+            }
+        }
         let mut relative = PathBuf::from(&data.project_prefix);
-        relative.push(".agents");
-        relative.push("skills");
+        relative.push(locations.first().ok_or("unsupported_target")?);
         relative.push(&data.folder);
         let package = base.join(&relative);
         let label = format!("{label}:/{}", relative.to_string_lossy().replace('\\', "/"));
         Ok(Self {
+            agent,
+            roots,
             base,
             package,
             label,
@@ -177,7 +182,7 @@ impl Destination {
 
     // Publish the first missing component in one rename. This leaves no partial
     // project hierarchy when copying or validating the package fails.
-    fn publication(&self, data: &Inventory, context: &Context<'_>) -> Check<PathBuf> {
+    fn publication(&self, data: &Inventory) -> Check<PathBuf> {
         let relative = self
             .package
             .strip_prefix(&self.base)
@@ -186,6 +191,16 @@ impl Destination {
         for part in relative.iter() {
             path.push(part);
             if !exists(&path)? {
+                let id = self.agent.id(&self.package, &data.name).unwrap_or(&data.id);
+                for root in &self.roots {
+                    let inv = discovery::scan_root(root, self.agent, id);
+                    if !inv.packages.is_empty() {
+                        return Err("destination_exists");
+                    }
+                    if inv.report.incomplete {
+                        return Err("incomplete_target");
+                    }
+                }
                 return Ok(path);
             }
             if path == self.package {
@@ -196,22 +211,6 @@ impl Destination {
                 || exists(&path.join("SKILL.md"))?
             {
                 return Err("unsafe_destination");
-            }
-            if Some(path.as_path()) == self.package.parent() {
-                let profile = Agent::Custom(path.clone());
-                let name = if data.name.is_empty() {
-                    &data.id
-                } else {
-                    &data.name
-                };
-                let inv = discovery::scan(Some(name), &profile, context)
-                    .map_err(|_| "unreadable_target")?;
-                if exists(&self.package)? || !inv.packages.is_empty() {
-                    return Err("destination_exists");
-                }
-                if inv.report.incomplete {
-                    return Err("incomplete_target");
-                }
             }
         }
         Err("destination_exists")
@@ -235,8 +234,8 @@ impl Destination {
             }
             integrity::verify(&copy, &data.files)?;
             backup::verify_archive(&archive.dir, data, &archive.encoded)?;
-            let latest = Self::resolve(archive, context)?;
-            if latest.package != self.package || latest.publication(data, context)? != out {
+            let latest = Self::resolve(archive, context, self.agent)?;
+            if latest.package != self.package || latest.publication(data)? != out {
                 return Err("destination_changed");
             }
             Ok(())
@@ -265,13 +264,18 @@ pub struct Outcome {
     next_step: &'static str,
 }
 
-/// Validate one local backup. Only an explicit apply request can create a destination.
+/// Restore into Codex using the original single-target interface.
 pub fn restore(context: &Context<'_>, path: &Path, apply: bool) -> Outcome {
+    restore_to(context, path, apply, &Agent::Codex)
+}
+
+/// Preview or apply a verified backup for Codex, Claude Code or OpenCode.
+pub fn restore_to(context: &Context<'_>, path: &Path, apply: bool, agent: &Agent) -> Outcome {
     let mut report = Outcome {
         schema_version: 1,
         command: "restore",
         mode: if apply { "apply" } else { "preview" },
-        to: "codex",
+        to: agent.label(),
         status: "preview",
         exit_code: 0,
         scope: None,
@@ -287,9 +291,12 @@ pub fn restore(context: &Context<'_>, path: &Path, apply: bool) -> Outcome {
         next_step: "Review the destination and scope before using --apply.",
     };
     let result = (|| {
+        if !matches!(agent, Agent::Codex | Agent::Claude | Agent::OpenCode) {
+            return Err("unsupported_target");
+        }
         let archive = Archive::open(path)?;
         let data = &archive.data;
-        let target = Destination::resolve(&archive, context)?;
+        let target = Destination::resolve(&archive, context, agent)?;
         report.file_count = data.files.len();
         report.bytes = data.files.iter().map(|f| f.size).sum();
         report.scope = Some(data.scope.clone());
@@ -299,22 +306,22 @@ pub fn restore(context: &Context<'_>, path: &Path, apply: bool) -> Outcome {
                 .warnings
                 .push("Check execute permissions after changing operating systems.");
         }
-        if data.name.is_empty() {
+        if data.name.is_empty() && *agent == Agent::Codex {
             report
                 .warnings
                 .push("SKILL.md is missing a name. Codex discovery requires one.");
         }
-        if data.agent != "codex" {
+        if data.agent != agent.label() {
             report
                 .warnings
                 .push("Check client-specific requirements before invoking the skill.");
         }
-        let out = target.publication(data, context)?;
+        let out = target.publication(data)?;
         if apply {
             target.publish(&archive, context, &out)?;
             report.verified = true;
             report.status = "restored";
-            report.next_step = "Check the skill picker in Codex from the restored scope.";
+            report.next_step = "Check discovery in the target client from the restored scope.";
         }
         Ok(())
     })();

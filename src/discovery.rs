@@ -123,7 +123,20 @@ struct Scan<'a> {
     manifests: usize,
 }
 
-impl Scan<'_> {
+impl<'a> Scan<'a> {
+    fn new(query: Option<&'a str>, agent: &'a Agent) -> Self {
+        Self {
+            scope: Scope::Explicit,
+            agent,
+            query,
+            packages: Vec::new(),
+            report: Report::default(),
+            roots: HashSet::new(),
+            entries: 0,
+            manifests: 0,
+        }
+    }
+
     fn root(&mut self, path: PathBuf, label: &str) {
         let state = match directory(&path) {
             Ok(false) => "absent",
@@ -285,21 +298,19 @@ impl Scan<'_> {
     }
 }
 
+// Restore checks only the destination scope, using the client's identity rules.
+pub(crate) fn scan_root(path: &Path, agent: &Agent, query: &str) -> Inventory {
+    let mut scan = Scan::new(Some(query), agent);
+    scan.root(path.to_owned(), "target:");
+    scan.finish()
+}
+
 pub(crate) fn scan(
     query: Option<&str>,
     agent: &Agent,
     context: &Context<'_>,
 ) -> Result<Inventory, &'static str> {
-    let mut scan = Scan {
-        scope: Scope::Explicit,
-        agent,
-        query,
-        packages: Vec::new(),
-        report: Report::default(),
-        roots: HashSet::new(),
-        entries: 0,
-        manifests: 0,
-    };
+    let mut scan = Scan::new(query, agent);
     if let Agent::Custom(path) = agent {
         let root = std::path::absolute(path).map_err(|_| "Invalid skills directory.")?;
         if path.as_os_str().is_empty() || !matches!(directory(&root), Ok(true)) {

@@ -17,7 +17,7 @@ pub(crate) type Check<T> = Result<T, &'static str>;
 pub(crate) struct Entry {
     pub path: String,
     pub size: u64,
-    sha256: String,
+    pub(crate) sha256: String,
     #[serde(deserialize_with = "serde::Deserialize::deserialize")]
     pub executable: Option<u32>,
 }
@@ -135,10 +135,18 @@ pub(crate) fn snapshot(root: &Path, copy: Option<&Path>) -> Check<Vec<Entry>> {
 
 // The caller owns the fresh copy directory. Every file uses exclusive creation.
 pub(crate) fn snapshot_into(root: &Path, copy: Option<&Path>) -> Check<Vec<Entry>> {
+    snapshot_with_budget(root, copy, &mut (1024 * 1024 * 1024))
+}
+
+// A multi-package passport shares the same byte budget across the whole scan.
+pub(crate) fn snapshot_with_budget(
+    root: &Path,
+    copy: Option<&Path>,
+    available: &mut u64,
+) -> Check<Vec<Entry>> {
     let mut pending = vec![PathBuf::new()];
     let mut files = Vec::new();
     let mut names = HashSet::new();
-    let mut available = 1024 * 1024 * 1024u64;
     while let Some(relative) = pending.pop() {
         let dir = root.join(&relative);
         if !discovery::directory(&dir)? {
@@ -174,7 +182,7 @@ pub(crate) fn snapshot_into(root: &Path, copy: Option<&Path>) -> Check<Vec<Entry
                 if !relative.as_os_str().is_empty() && name == "SKILL.md" {
                     return Err("nested_manifest");
                 }
-                available = available.checked_sub(meta.len()).ok_or("limit_reached")?;
+                *available = available.checked_sub(meta.len()).ok_or("limit_reached")?;
                 files.push(transfer(&item.path(), &meta, label, dest.as_deref())?);
             } else {
                 return Err("unsupported_file");

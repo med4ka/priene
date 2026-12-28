@@ -53,7 +53,10 @@ fn preview_is_read_only_and_snapshots_are_private_deterministic_and_exclusive() 
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        let mode = fs::metadata(w.0.join(DEFAULT)).unwrap().permissions().mode();
+        let mode = fs::metadata(w.0.join(DEFAULT))
+            .unwrap()
+            .permissions()
+            .mode();
         assert_eq!(mode & 0o077, 0);
     }
     run(
@@ -64,18 +67,27 @@ fn preview_is_read_only_and_snapshots_are_private_deterministic_and_exclusive() 
     assert_eq!(fs::read_to_string(w.0.join("second")).unwrap(), original);
     run(&w, &["export", "--apply"], 2);
     assert_eq!(fs::read_to_string(w.0.join(DEFAULT)).unwrap(), original);
-    assert_eq!(run(&w, &["check", "--cwd", "repo"], 0)["status"], "unchanged");
+    assert_eq!(
+        run(&w, &["check", "--cwd", "repo"], 0)["status"],
+        "unchanged"
+    );
 }
 
 #[test]
 fn compare_saved_and_live_inventories_even_after_the_source_disappears() {
     let w = Workspace::isolated();
     w.skill("repo");
-    w.manifest("repo/.agents/skills/old", b"---\nname: old\ndescription: Old.\n---\n");
+    w.manifest(
+        "repo/.agents/skills/old",
+        b"---\nname: old\ndescription: Old.\n---\n",
+    );
     fs::write(w.0.join(REVIEW).join(".hidden"), b"one").unwrap();
     save(&w);
     fs::remove_dir_all(w.0.join("repo/.agents/skills/old")).unwrap();
-    w.manifest("repo/.agents/skills/new", b"---\nname: new\ndescription: New.\n---\n");
+    w.manifest(
+        "repo/.agents/skills/new",
+        b"---\nname: new\ndescription: New.\n---\n",
+    );
     fs::write(w.0.join(REVIEW).join(".hidden"), b"two").unwrap();
     let live = run(&w, &["check", DEFAULT, "--cwd", "repo"], 2);
     assert_eq!(live["status"], "changes");
@@ -84,7 +96,11 @@ fn compare_saved_and_live_inventories_even_after_the_source_disappears() {
     assert_eq!(rows[0]["status"], "added");
     assert_eq!(rows[1]["status"], "missing");
     assert_eq!(rows[2]["status"], "modified");
-    run(&w, &["export", "--cwd", "repo", "--out", "next", "--apply"], 0);
+    run(
+        &w,
+        &["export", "--cwd", "repo", "--out", "next", "--apply"],
+        0,
+    );
     fs::remove_dir_all(w.0.join("repo")).unwrap();
     let diff = run(&w, &["diff", DEFAULT, "next"], 2);
     assert_eq!(diff["rows"], *rows);
@@ -137,7 +153,11 @@ fn partial_evidence_never_produces_a_clean_snapshot_or_a_missing_claim() {
     let check = run(&w, &["check", "--cwd", "repo"], 3);
     assert_eq!(check["status"], "incomplete");
     assert_eq!(check["rows"], json!([]));
-    run(&w, &["export", "--cwd", "repo", "--out", "bad", "--apply"], 3);
+    run(
+        &w,
+        &["export", "--cwd", "repo", "--out", "bad", "--apply"],
+        3,
+    );
     assert!(!w.0.join("bad").exists());
 }
 
@@ -153,7 +173,11 @@ fn explicit_collections_work_without_leaking_folder_paths() {
     assert!(!doc.contains("private"));
     run(&w, &["check", "--skills-dir", dir], 0);
     for out in ["SKILL.md", "private/.agents/skills/review/accidental.json"] {
-        run(&w, &["export", "--skills-dir", dir, "--out", out, "--apply"], 3);
+        run(
+            &w,
+            &["export", "--skills-dir", dir, "--out", out, "--apply"],
+            3,
+        );
         assert!(!w.0.join(out).exists());
     }
 }
@@ -183,7 +207,10 @@ fn malformed_passports_are_data_and_never_choose_what_to_scan() {
         let result = run(&w, &["diff", DEFAULT, "bad"], 3);
         assert!(!result.to_string().contains("../secret"));
     }
-    fs::File::create(w.0.join("huge")).unwrap().set_len(64 * 1024 * 1024).unwrap();
+    fs::File::create(w.0.join("huge"))
+        .unwrap()
+        .set_len(64 * 1024 * 1024)
+        .unwrap();
     run(&w, &["check", "huge"], 3);
     run(&w, &["check", "repo"], 3);
 }

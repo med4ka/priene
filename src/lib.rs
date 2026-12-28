@@ -6,6 +6,7 @@ mod compare;
 mod discovery;
 mod integrity;
 mod manifest;
+pub mod passport;
 pub mod report;
 mod resolve;
 pub mod restore;
