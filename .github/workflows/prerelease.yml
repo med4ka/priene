@@ -37,7 +37,7 @@ jobs:
           prefix="priene-$GITHUB_REF_NAME"
           skill="$prefix-skill.zip"
           for pair in ubuntu-24.04:x86_64-unknown-linux-gnu windows-latest:x86_64-pc-windows-msvc \
-                      macos-15:aarch64-apple-darwin macos-15-intel:x86_64-apple-darwin; do
+                      macos-26:aarch64-apple-darwin macos-15-intel:x86_64-apple-darwin; do
             folder="builds/priene-${pair%%:*}"
             cli="$prefix-${pair#*:}.zip"
             for file in "$cli" "$skill"; do
@@ -64,6 +64,7 @@ jobs:
           - **Skill only** — Extract the skill ZIP and copy its `priene` folder to your agent's skills directory.
           - **Rust CLI** — Choose Windows x64 (msvc), Linux x64 (gnu), Apple silicon (aarch64-apple-darwin) or Intel Mac (x86_64-apple-darwin). No Rust installation is required.
           - **First check** — Verify the matching SHA-256 file, extract the ZIP, then run `priene --version` and `priene list`.
+          - **Moving a backup** — Keep its manifest SHA-256 separately and run `priene verify BACKUP_DIR --expect-sha256 SAVED_DIGEST` before restoring.
 
           This is a test release. Binaries have no publisher signature. Use a disposable project for your first restore and keep the original until you have checked the result. Backups are unencrypted.
           NOTES
