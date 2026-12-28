@@ -41,6 +41,8 @@ priene explain release-notes --agent codex --cwd "../my project"
 
 Both `list` and `doctor` check Codex, Claude Code and OpenCode by default. Repeat `--agent` for a subset (e.g. `--agent codex --agent hermes`), use `--all` for all eight [profiles](#use-priene-with-other-agents), or use `--skills-dir DIR` for one custom collection. A shared folder can appear in several profiles. `doctor` flags duplicates only when one profile has the same ID at multiple locations.
 
+If one search root sits inside another, Priene keeps the first scan and reports `overlapping_roots` with exit 3. Inspect each collection separately with `--skills-dir`. When the working directory is your home, personal skills keep their `user:/` labels.
+
 ## Check one skill
 
 `explain` defaults to Codex. It checks `.agents/skills` up to the nearest Git root, the user's `.agents/skills`, and `CODEX_HOME/skills` when configured. Outside Git it checks only the starting directory and personal roots.
@@ -67,7 +69,7 @@ priene compare --from-dir "./other tool/skills" --to github-copilot
 priene explain review --skills-dir "./other tool/skills"
 ```
 
-`compare` reports each source package. Reverse the direction to see target-only packages. An explicit `--from-dir`, `--to-dir` or `--skills-dir` replaces that profile's usual roots. Point it at the folder **containing** the packages. Use `--candidate` for a single package containing `SKILL.md`. The candidate does not change the search roots or exit code. Relative arguments resolve from the process directory, even with `--cwd`.
+`compare` starts with counts by outcome and lists each source package. Reverse the direction to see target-only packages. An explicit `--from-dir`, `--to-dir` or `--skills-dir` replaces that profile's usual roots. Point it at the folder **containing** the packages. Use `--candidate` for a single package containing `SKILL.md`. The candidate does not change the search roots or exit code. Relative arguments resolve from the process directory, even with `--cwd`.
 
 | Result | Meaning |
 | --- | --- |

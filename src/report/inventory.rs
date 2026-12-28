@@ -38,6 +38,22 @@ struct Survey {
     warnings: Vec<Warning>,
 }
 
+fn retry(warnings: &[Warning]) -> NextStep {
+    let message = if warnings.iter().any(|w| w.reason == "overlapping_roots") {
+        "Check the nested skill roots separately with --skills-dir before comparing copies."
+    } else if warnings.iter().any(|w| {
+        matches!(
+            w.reason,
+            "invalid_header" | "invalid_yaml" | "invalid_name" | "invalid_utf8"
+        )
+    }) {
+        "Check the SKILL.md frontmatter, its YAML delimiters and the skill name. Then scan again."
+    } else {
+        return NextStep::retry();
+    };
+    NextStep::new("review_warnings", message)
+}
+
 impl Survey {
     fn collect(agents: &[Agent], context: &Context<'_>) -> Result<Self, &'static str> {
         let mut profiles = Vec::new();
@@ -118,14 +134,14 @@ impl Survey {
             Details::List { profiles, rows }
         };
         let (status, exit_code, next_step) = if incomplete {
-            ("incomplete", 3, NextStep::retry())
+            ("incomplete", 3, retry(&warnings))
         } else if doctor && review {
             (
                 "review",
                 2,
                 NextStep::new(
                     "review_findings",
-                    "Check metadata and compare duplicate locations before making changes.",
+                    "Check SKILL.md names and descriptions. Compare duplicate locations before editing.",
                 ),
             )
         } else if review {
@@ -225,9 +241,10 @@ pub(super) fn doctor_text(
         } else {
             ""
         };
+        let suffix = if profile.packages == 1 { "" } else { "s" };
         writeln!(
             out,
-            "  {}  {} packages{partial}",
+            "  {}  {} package{suffix}{partial}",
             profile.agent, profile.packages
         )?;
     }

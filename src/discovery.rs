@@ -133,10 +133,22 @@ impl Scan<'_> {
             }
             Ok(true) => match fs::canonicalize(&path) {
                 Ok(key) => {
-                    if !self.roots.insert(key) {
+                    if self.roots.contains(&key) {
                         return;
                     }
-                    self.walk(&path, label, 0, false)
+                    // A nested root can count the same package twice under
+                    // different scopes. Keep the first scan and flag the gap.
+                    if self
+                        .roots
+                        .iter()
+                        .any(|root| key.starts_with(root) || root.starts_with(&key))
+                    {
+                        self.report.skip(label, "overlapping_roots");
+                        "skipped"
+                    } else {
+                        self.roots.insert(key);
+                        self.walk(&path, label, 0, false)
+                    }
                 }
                 Err(_) => {
                     self.report.skip(label, "unreadable");
@@ -318,6 +330,10 @@ pub(crate) fn scan(
         };
         scan.scope = Scope::Project(relative.components().count());
         for location in agent.project() {
+            // Use the same personal scope as backup when home is the working directory.
+            if Some(dir) == context.home && agent.personal().contains(location) {
+                continue;
+            }
             scan.root(dir.join(location), &format!("{prefix}/{location}"));
         }
         if dir == root {

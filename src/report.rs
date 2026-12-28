@@ -272,6 +272,17 @@ impl Document {
             }
             Details::Compare { rows, .. } => {
                 writeln!(out, "Source packages: {}", rows.len())?;
+                let count = |status: &str| rows.iter().filter(|row| row.status == status).count();
+                let conflicts = count("conflict");
+                let suffix = if conflicts == 1 { "" } else { "s" };
+                writeln!(
+                    out,
+                    "{} source only  {} identical  {} shared  {conflicts} conflict{suffix}  {} incomplete",
+                    count("source_only"),
+                    count("identical"),
+                    count("shared"),
+                    count("incomplete")
+                )?;
                 for row in rows {
                     write!(out, "  {} {}  {}", row.status, row.name, row.source)?;
                     for other in &row.targets {
