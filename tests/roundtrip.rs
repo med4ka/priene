@@ -5,6 +5,7 @@ use std::process::Command;
 
 use common::Workspace;
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 
 const SAVED: &str = "private/save";
 const DEST: &str = "new/.agents/skills/review";
@@ -43,6 +44,162 @@ fn archived(agent: &str, cwd: &str, source: &str) -> Workspace {
 
 fn fixture() -> Workspace {
     archived("claude-code", "repo", "repo/.claude/skills/review")
+}
+
+fn verify(w: &Workspace, expected: Option<&str>, code: i32) -> Value {
+    let mut args = vec!["verify", SAVED, "--format", "json"];
+    if let Some(digest) = expected {
+        args.extend(["--expect-sha256", digest]);
+    }
+    let output = w.run(&args, code);
+    for secret in [
+        "PRIVATE",
+        "private content",
+        "scripts/check",
+        "private/save",
+    ] {
+        assert!(!output.contains(secret));
+    }
+    let result: Value = serde_json::from_str(&output).unwrap();
+    assert_eq!(result["command"], "verify");
+    assert_eq!(result["schema_version"], 1);
+    assert_eq!(result["mode"], "read_only");
+    assert_eq!(result["exit_code"], code);
+    assert_eq!(result["verified"], code == 0);
+    assert_eq!(result["activation_checked"], false);
+    assert!(result["destination"].is_null());
+    result
+}
+
+#[test]
+fn verification_works_without_a_source_or_destination_and_keeps_the_backup_intact() {
+    let w = fixture();
+    fs::remove_dir_all(w.0.join("repo")).unwrap();
+    fs::remove_dir_all(w.0.join("new")).unwrap();
+    let path = w.0.join(SAVED).join("manifest.json");
+    let before = fs::read(&path).unwrap();
+    let digest = format!("{:x}", Sha256::digest(&before));
+    let report = verify(&w, None, 0);
+    assert_eq!(report["status"], "verified");
+    assert_eq!(report["agent"], "claude-code");
+    assert_eq!(report["scope"], "project");
+    assert_eq!(report["file_count"], 4);
+    assert_eq!(report["manifest_sha256"], digest);
+    assert_eq!(
+        verify(&w, Some(&digest.to_uppercase()), 0)["manifest_sha256"],
+        digest
+    );
+    let text = w.run(&["verify", SAVED], 0);
+    assert!(text.starts_with("verified"));
+    assert!(text.contains(&digest));
+    assert_eq!(fs::read(path).unwrap(), before);
+    assert_eq!(fs::read_dir(w.0.join(SAVED)).unwrap().count(), 2);
+    assert!(!w.0.join("home/.agents").exists());
+    assert!(!w.0.join("new").exists());
+}
+
+#[test]
+fn expected_digest_binds_restore_to_the_original_manifest_even_after_a_valid_preview() {
+    let w = fixture();
+    let original = verify(&w, None, 0);
+    let digest = original["manifest_sha256"].as_str().unwrap();
+    let mut args = RESTORE.to_vec();
+    args.extend(["--expect-sha256", digest, "--format", "json"]);
+    let preview: Value = serde_json::from_str(&w.run(&args, 0)).unwrap();
+    assert_eq!(preview["manifest_sha256"], digest);
+    let path = w.0.join(SAVED).join("manifest.json");
+    let mut data = fs::read(&path).unwrap();
+    data.push(b'\n');
+    fs::write(&path, &data).unwrap();
+    assert_eq!(verify(&w, None, 0)["status"], "verified");
+    let changed = verify(&w, Some(digest), 3);
+    assert_eq!(changed["reason"], "manifest_digest_mismatch");
+    assert!(changed["manifest_sha256"].is_null());
+    args.push("--apply");
+    let rejected: Value = serde_json::from_str(&w.run(&args, 3)).unwrap();
+    assert_eq!(rejected["reason"], "manifest_digest_mismatch");
+    assert!(!w.0.join("new/.agents").exists());
+    data.pop();
+    fs::write(path, data).unwrap();
+    let restored: Value = serde_json::from_str(&w.run(&args, 0)).unwrap();
+    assert_eq!(restored["status"], "restored");
+    assert_eq!(verify(&w, Some(digest), 0)["status"], "verified");
+}
+
+#[test]
+fn verification_rejects_invalid_arguments_and_cannot_apply_changes() {
+    let w = fixture();
+    let digest = "a".repeat(64);
+    let non_hex = "g".repeat(64);
+    for args in [
+        vec!["verify"],
+        vec!["verify", SAVED, SAVED],
+        vec!["verify", SAVED, "--apply"],
+        vec!["verify", SAVED, "--to", "codex"],
+        vec!["verify", SAVED, "--cwd", "new"],
+        vec!["verify", SAVED, "--expect-sha256", "bad"],
+        vec!["verify", SAVED, "--expect-sha256", &non_hex],
+        vec![
+            "verify",
+            SAVED,
+            "--expect-sha256",
+            &digest,
+            "--expect-sha256",
+            &digest,
+        ],
+        vec!["list", "--expect-sha256", &digest],
+        vec![
+            "restore",
+            SAVED,
+            "--to",
+            "codex",
+            "--expect-sha256",
+            "bad",
+            "--apply",
+        ],
+    ] {
+        w.run(&args, 64);
+    }
+    assert!(w.run(&["--help"], 0).contains("priene verify"));
+    assert!(!w.0.join(".agents").exists());
+}
+
+#[test]
+fn a_matching_manifest_hash_alone_never_validates_a_missing_or_linked_payload() {
+    #[cfg(windows)]
+    use common::link_dir;
+    #[cfg(unix)]
+    use std::os::unix::fs::symlink as link_dir;
+
+    let w = fixture();
+    let result = verify(&w, None, 0);
+    let digest = result["manifest_sha256"].as_str();
+    let files = w.0.join(SAVED).join("files");
+    let outside = w.0.join("elsewhere");
+    fs::rename(&files, &outside).unwrap();
+    verify(&w, digest, 3);
+    link_dir(&outside, &files).unwrap();
+    assert_eq!(verify(&w, digest, 3)["reason"], "link_skipped");
+    assert!(!w.0.join("new/.agents").exists());
+}
+
+#[test]
+fn checking_a_personal_backup_needs_no_home_directory_or_agent_installation() {
+    let w = archived("claude-code", "repo", "home/.claude/skills/review");
+    let output = Command::new(env!("CARGO_BIN_EXE_priene"))
+        .current_dir(&w.0)
+        .args(["verify", SAVED, "--format", "json"])
+        .env_remove("HOME")
+        .env_remove("USERPROFILE")
+        .env_remove("CODEX_HOME")
+        .env("PATH", "")
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    let check: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(check["scope"], "user");
+    assert_eq!(check["verified"], true);
+    assert!(check["to"].is_null());
 }
 
 fn restore(w: &Workspace, write: bool, code: i32) -> Value {
@@ -257,6 +414,7 @@ fn rejects_another_folder_with_the_same_skill_name() {
 fn changed_missing_and_extra_files_are_not_published() {
     for action in ["edit", "missing", "extra", "outer"] {
         let w = fixture();
+        let original = verify(&w, None, 0);
         let dir = w.0.join(SAVED);
         let file = dir.join("files/scripts/check");
         match action {
@@ -265,6 +423,9 @@ fn changed_missing_and_extra_files_are_not_published() {
             "extra" => fs::write(dir.join("files/extra"), b"x").unwrap(),
             _ => fs::write(dir.join("other"), b"x").unwrap(),
         }
+        let rejected = verify(&w, original["manifest_sha256"].as_str(), 3);
+        assert_eq!(rejected["status"], "incomplete");
+        assert!(rejected["manifest_sha256"].is_null());
         restore(&w, false, 3);
         restore(&w, true, 3);
         assert!(!w.0.join("new/.agents").exists());
@@ -294,6 +455,7 @@ fn malformed_manifests_never_control_the_destination() {
         let mut edited = original.clone();
         edited[key] = bad;
         fs::write(&path, edited.to_string()).unwrap();
+        verify(&w, None, 3);
         restore(&w, true, 3);
     }
     for bad in ["../escape", "/root", "a\\b", "x:y", "NUL", "SKILL.md"] {

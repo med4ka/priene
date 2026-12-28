@@ -1,7 +1,7 @@
 ---
 name: priene
 license: MIT
-description: List local agent skills, diagnose missing or duplicate SKILL.md packages and compare skill folders when switching tools. Use for skill visibility, metadata issues, Skill Passport exports and change checks, or backing up and restoring one skill to Codex, Claude Code or OpenCode. Skip requests that simply use another skill.
+description: List local agent skills, diagnose missing or duplicate SKILL.md packages and compare skill folders when switching tools. Use for skill visibility, metadata issues, Skill Passport exports and change checks, or backing up, verifying and restoring a skill for Codex, Claude Code or OpenCode. Skip requests that simply use another skill.
 ---
 
 # Priene
@@ -62,6 +62,14 @@ priene backup --from claude-code --cwd PROJECT --skill PACKAGE --out NEW_DIRECTO
 - Show the intended source and destination before writing. Only append `--apply` with explicit authorization to save that package there. Stop if the user requested a preview only. Never change the selection or choose an alternative destination silently.
 - Confirm success only with exit 0, mode `apply`, status `saved` and `verified` true. A conflict (2) or incomplete check (3) requires review. If parsing or verification fails after an attempted write, inspect the destination before retrying. Never assume a leftover staging directory is valid or remove it automatically.
 - Without a trusted CLI, limit the response to planning and manual checks. Keep the original until recovery has been tested.
+
+## Verify one backup
+
+After a successful backup, recommend storing `manifest_sha256` separately from the archive. For a check without a destination, use the trusted executable and run `priene verify BACKUP_DIRECTORY --format json`. Never add `--apply` to verification.
+
+If the user has an independent SHA-256 from when the backup was saved, pass it as `--expect-sha256 SAVED_DIGEST`. Keep that argument unchanged for any later restore preview and apply. Stop on `manifest_digest_mismatch`. Never replace the expected digest with a value from the backup under review.
+
+Require schema 1, command `verify`, mode `read_only`, process and report exit 0, status `verified` and `verified` true. Summarize the source profile, scope, file count, byte count and warnings. Without an independent digest this only confirms consistency with the supplied manifest. It cannot confirm who made the backup or whether its instructions are safe. Exit 3 requires review. Do not attempt a restore to work around a failed check.
 
 ## Recover one trusted backup
 

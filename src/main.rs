@@ -14,10 +14,11 @@ const USAGE: &str = "Usage:
   priene explain NAME [--agent AGENT | --skills-dir DIR] [--candidate DIR]
   priene compare (--from AGENT | --from-dir DIR) (--to AGENT | --to-dir DIR)
   priene backup --from AGENT --skill DIR --out NEW_DIR [--apply]
+  priene verify BACKUP_DIR [--expect-sha256 HEX] [--format text|json]
   priene passport export [--agent AGENT | --skills-dir DIR] [--out FILE] [--apply]
   priene passport check [FILE] [--agent AGENT | --skills-dir DIR]
   priene passport diff OLD_FILE NEW_FILE [--format text|json]
-  priene restore BACKUP_DIR --to codex|claude-code|opencode [--apply]
+  priene restore BACKUP_DIR --to codex|claude-code|opencode [--expect-sha256 HEX] [--apply]
   Options: --cwd DIR, --format text|json
   list and doctor default to codex, claude-code and opencode. Repeat --agent to select profiles.
   Agents: codex, claude-code, opencode, antigravity, gemini-cli, github-copilot, hermes, orca";
@@ -32,6 +33,7 @@ struct Options {
     json: Option<bool>,
     skill: Option<PathBuf>,
     out: Option<PathBuf>,
+    expected_sha256: Option<String>,
     apply: bool,
 }
 
@@ -67,7 +69,18 @@ fn options(args: impl Iterator<Item = OsString>, command: &str) -> Result<Option
             .ok_or("Missing option value.")?;
         let flag = flag.to_str().ok_or("Invalid flag.")?;
         match flag {
-            "--cwd" if command != "diff" && parsed.cwd.is_none() => parsed.cwd = Some(value.into()),
+            "--cwd" if !matches!(command, "diff" | "verify") && parsed.cwd.is_none() => {
+                parsed.cwd = Some(value.into())
+            }
+            "--expect-sha256"
+                if (restore || command == "verify") && parsed.expected_sha256.is_none() =>
+            {
+                let digest = value
+                    .to_str()
+                    .filter(|s| s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit()))
+                    .ok_or("Expected 64 hexadecimal digits for the manifest SHA-256.")?;
+                parsed.expected_sha256 = Some(digest.to_owned());
+            }
             "--format" if parsed.json.is_none() => {
                 parsed.json = Some(match value.to_str() {
                     Some("json") => true,
@@ -157,19 +170,25 @@ fn run() -> Result<u8, &'static str> {
             Some(name.into_string().map_err(|_| "Invalid skill name.")?)
         }
         "list" | "doctor" | "compare" | "backup" | "export" => None,
-        "restore" | "check" | "diff" => {
+        "verify" | "restore" | "check" | "diff" => {
             while let Some(file) = args.next_if(positional) {
                 files.push(PathBuf::from(file));
             }
             match command {
-                "restore" if files.len() != 1 => return Err("Expected a backup directory."),
+                "verify" | "restore" if files.len() != 1 => {
+                    return Err("Expected a backup directory.");
+                }
                 "check" if files.len() > 1 => return Err("Expected at most one passport."),
                 "diff" if files.len() != 2 => return Err("Expected two passports."),
                 _ => {}
             }
             None
         }
-        _ => return Err("Expected list, doctor, explain, compare, passport, backup or restore."),
+        _ => {
+            return Err(
+                "Expected list, doctor, explain, compare, passport, backup, verify or restore.",
+            );
+        }
     };
     let opts = options(args, command)?;
     let cwd = opts.cwd.unwrap_or_else(|| PathBuf::from("."));
@@ -209,11 +228,20 @@ fn run() -> Result<u8, &'static str> {
             passport::check(&agent, &context, &path)
         };
         report.write(stdout, json)
+    } else if command == "verify" {
+        priene::restore::verify(&files[0], opts.expected_sha256.as_deref()).write(stdout, json)
     } else if command == "restore" {
         let Some(to @ (Agent::Codex | Agent::Claude | Agent::OpenCode)) = opts.to else {
             return Err("Restore requires --to codex, claude-code or opencode.");
         };
-        priene::restore::restore_to(&context, &files[0], opts.apply, &to).write(stdout, json)
+        priene::restore::restore_to_with_digest(
+            &context,
+            &files[0],
+            opts.apply,
+            &to,
+            opts.expected_sha256.as_deref(),
+        )
+        .write(stdout, json)
     } else if command == "backup" {
         let from = opts.from.ok_or("Missing source profile.")?;
         let skill = opts.skill.ok_or("Missing skill directory.")?;

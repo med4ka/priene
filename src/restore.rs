@@ -1,4 +1,4 @@
-//! Restore a verified package into a new client location without reading its origin.
+//! Verify a saved package independently or restore it to a new client location.
 
 use std::fs;
 use std::io::{self, Read, Write};
@@ -15,11 +15,15 @@ const MAX_MANIFEST: u64 = 64 * 1024 * 1024;
 struct Archive {
     dir: PathBuf,
     encoded: Vec<u8>,
+    digest: String,
     data: Inventory,
     permissions_portable: bool,
 }
 
-fn read_inventory(dir: &Path) -> Check<(Inventory, Vec<u8>)> {
+fn read_inventory(
+    dir: &Path,
+    expected_sha256: Option<&str>,
+) -> Check<(Inventory, Vec<u8>, String)> {
     if integrity::staging(dir) || !discovery::directory(dir)? {
         return Err("invalid_archive");
     }
@@ -32,6 +36,10 @@ fn read_inventory(dir: &Path) -> Check<(Inventory, Vec<u8>)> {
     manifest::open_checked(&path, &meta)?
         .read_exact(&mut encoded)
         .map_err(io_error)?;
+    let digest = backup::manifest_sha256(&encoded);
+    if expected_sha256.is_some_and(|value| !value.eq_ignore_ascii_case(&digest)) {
+        return Err("manifest_digest_mismatch");
+    }
     let data: Inventory = serde_json::from_slice(&encoded).map_err(|_| "invalid_manifest")?;
     if data.schema_version != 1 {
         return Err("unsupported_version");
@@ -50,13 +58,13 @@ fn read_inventory(dir: &Path) -> Check<(Inventory, Vec<u8>)> {
             project_component(part)?;
         }
     }
-    Ok((data, encoded))
+    Ok((data, encoded, digest))
 }
 
 impl Archive {
-    fn open(path: &Path) -> Check<Self> {
+    fn open(path: &Path, expected_sha256: Option<&str>) -> Check<Self> {
         let dir = backup::absolute(path)?;
-        let (mut data, encoded) = read_inventory(&dir)?;
+        let (mut data, encoded, digest) = read_inventory(&dir, expected_sha256)?;
         let agent = Agent::named(&data.agent).ok_or("unknown_source")?;
         let mut permissions_portable = true;
         for file in &mut data.files {
@@ -87,6 +95,7 @@ impl Archive {
         Ok(Self {
             dir,
             encoded,
+            digest,
             data,
             permissions_portable,
         })
@@ -244,13 +253,15 @@ impl<'a> Destination<'a> {
     }
 }
 
-/// A verified restore confirms file integrity only. The client may still need configuration.
+/// Verification and recovery confirm file integrity only. Client activation is separate.
 #[derive(Serialize)]
 pub struct Outcome {
     schema_version: u8,
     command: &'static str,
     mode: &'static str,
-    to: &'static str,
+    to: Option<&'static str>,
+    agent: Option<String>,
+    manifest_sha256: Option<String>,
     status: &'static str,
     exit_code: u8,
     scope: Option<String>,
@@ -269,43 +280,48 @@ pub fn restore(context: &Context<'_>, path: &Path, apply: bool) -> Outcome {
     restore_to(context, path, apply, &Agent::Codex)
 }
 
+/// Check the entire archive without reading client profiles or creating a destination.
+///
+/// Supply the SHA-256 saved at backup time to detect changes to the manifest itself.
+pub fn verify(path: &Path, expected_sha256: Option<&str>) -> Outcome {
+    let mut report = Outcome::new("verify", "read_only", None);
+    match report.inspect(path, expected_sha256) {
+        Ok(_) => {
+            report.verified = true;
+            report.status = "verified";
+            report.next_step = "Preview a restore to check destination conflicts.";
+        }
+        Err(reason) => report.fail(reason),
+    }
+    report
+}
+
 /// Preview or apply a verified backup for Codex, Claude Code or OpenCode.
 pub fn restore_to(context: &Context<'_>, path: &Path, apply: bool, agent: &Agent) -> Outcome {
-    let mut report = Outcome {
-        schema_version: 1,
-        command: "restore",
-        mode: if apply { "apply" } else { "preview" },
-        to: agent.label(),
-        status: "preview",
-        exit_code: 0,
-        scope: None,
-        destination: None,
-        file_count: 0,
-        bytes: 0,
-        verified: false,
-        activation_checked: false,
-        reason: None,
-        warnings: vec![
-            "Only restore backups from a trusted source. Client activation was not checked.",
-        ],
-        next_step: "Review the destination and scope before using --apply.",
-    };
+    restore_to_with_digest(context, path, apply, agent, None)
+}
+
+/// Check an optional trusted manifest digest before resolving the destination.
+///
+/// Both preview and apply reopen the archive, so callers should pass the same
+/// independently stored digest to each invocation.
+pub fn restore_to_with_digest(
+    context: &Context<'_>,
+    path: &Path,
+    apply: bool,
+    agent: &Agent,
+    expected_sha256: Option<&str>,
+) -> Outcome {
+    let mode = if apply { "apply" } else { "preview" };
+    let mut report = Outcome::new("restore", mode, Some(agent.label()));
     let result = (|| {
         if !matches!(agent, Agent::Codex | Agent::Claude | Agent::OpenCode) {
             return Err("unsupported_target");
         }
-        let archive = Archive::open(path)?;
+        let archive = report.inspect(path, expected_sha256)?;
         let data = &archive.data;
         let target = Destination::resolve(&archive, context, agent)?;
-        report.file_count = data.files.len();
-        report.bytes = data.files.iter().map(|f| f.size).sum();
-        report.scope = Some(data.scope.clone());
         report.destination = Some(target.label.clone());
-        if !archive.permissions_portable {
-            report
-                .warnings
-                .push("Check execute permissions after changing operating systems.");
-        }
         if data.name.is_empty() && *agent == Agent::Codex {
             report
                 .warnings
@@ -326,31 +342,80 @@ pub fn restore_to(context: &Context<'_>, path: &Path, apply: bool, agent: &Agent
         Ok(())
     })();
     if let Err(reason) = result {
-        report.reason = Some(reason);
+        report.fail(reason);
+    }
+    report
+}
+
+impl Outcome {
+    fn new(command: &'static str, mode: &'static str, to: Option<&'static str>) -> Self {
+        Self {
+            schema_version: 1,
+            command,
+            mode,
+            to,
+            agent: None,
+            manifest_sha256: None,
+            status: "preview",
+            exit_code: 0,
+            scope: None,
+            destination: None,
+            file_count: 0,
+            bytes: 0,
+            verified: false,
+            activation_checked: false,
+            reason: None,
+            warnings: vec![
+                "Only restore backups from a trusted source. Client activation was not checked.",
+            ],
+            next_step: "Review the destination and scope before using --apply.",
+        }
+    }
+
+    fn inspect(&mut self, path: &Path, expected_sha256: Option<&str>) -> Check<Archive> {
+        let archive = Archive::open(path, expected_sha256)?;
+        let data = &archive.data;
+        self.agent = Some(data.agent.clone());
+        self.file_count = data.files.len();
+        self.bytes = data.files.iter().map(|f| f.size).sum();
+        self.scope = Some(data.scope.clone());
+        self.manifest_sha256 = Some(archive.digest.clone());
+        if !archive.permissions_portable {
+            self.warnings
+                .push("Check execute permissions after changing operating systems.");
+        }
+        Ok(archive)
+    }
+
+    fn fail(&mut self, reason: &'static str) {
+        self.reason = Some(reason);
         if reason == "destination_exists" {
-            report.status = "conflict";
-            report.exit_code = 2;
-            report.next_step =
+            self.status = "conflict";
+            self.exit_code = 2;
+            self.next_step =
                 "Keep the existing copy and compare the packages before making changes.";
         } else {
-            report.exit_code = 3;
-            report.status = "incomplete";
-            report.next_step = match reason {
+            self.exit_code = 3;
+            self.status = "incomplete";
+            self.next_step = match reason {
+                "manifest_digest_mismatch" => {
+                    "Stop. Check the saved checksum and the original backup."
+                }
                 "published_unverified" => {
                     "Inspect the destination before using any restored files."
                 }
                 "cleanup_failed" | "cleanup_unverified" => {
                     "Inspect the target root for a leftover staging folder."
                 }
+                _ if self.command == "verify" => {
+                    "Check the backup against the original before restoring it."
+                }
                 _ => "Check the backup and destination, then preview again.",
             };
         }
     }
-    report
-}
 
-impl Outcome {
-    /// Emit one restore result and its process exit code.
+    /// Emit a verification or restore result and its process exit code.
     ///
     /// # Errors
     ///
@@ -365,6 +430,12 @@ impl Outcome {
                 "{} ({} files, {} bytes)",
                 self.status, self.file_count, self.bytes
             )?;
+            if let Some(digest) = &self.manifest_sha256 {
+                writeln!(out, "  manifest SHA-256 {digest}")?;
+            }
+            if let (Some(agent), Some(scope)) = (&self.agent, &self.scope) {
+                writeln!(out, "  source {agent} ({scope})")?;
+            }
             if let Some(label) = &self.destination {
                 writeln!(out, "  destination {label}")?;
             }

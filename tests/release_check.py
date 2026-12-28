@@ -144,9 +144,15 @@ def recovery(root, env):
             "old/.claude/skills/large", "--out", "private/save", "--apply"]
     report, backup = launch(root, env, save)
     require(report["status"] == "saved" and report["verified"], "Failed backup")
+    expected = hashlib.sha256((root / "private/save/manifest.json").read_bytes()).hexdigest()
+    require(report["manifest_sha256"] == expected, "Incorrect saved manifest digest")
     require(digest_tree(root / "private/save/files") == original, "Backup differs")
     shutil.rmtree(root / "old")
-    restore = ["restore", "private/save", "--to", "codex", "--cwd", "new", "--apply"]
+    pin = ["--expect-sha256", expected]
+    check, verified = launch(root, env, ["verify", "private/save", *pin])
+    require(check["status"] == "verified" and check["verified"]
+            and check["manifest_sha256"] == expected, "Backup verification failed")
+    restore = ["restore", "private/save", "--to", "codex", "--cwd", "new", "--apply", *pin]
     report, restored = launch(root, env, restore)
     require(report["status"] == "restored" and report["verified"], "Failed restore")
     dest = root / "new/.agents/skills/large"
@@ -161,6 +167,7 @@ def recovery(root, env):
     conflict, _ = launch(root, env, restore, 2)
     require(conflict["status"] == "conflict" and digest_tree(dest) == edited, "Overwrite")
     return {"backup_ms": backup[0], "backup_peak": backup[1],
+            "verify_ms": verified[0], "verify_peak": verified[1],
             "restore_ms": restored[0], "restore_peak": restored[1]}
 
 
@@ -191,7 +198,7 @@ def main():
         summary.update(recovery(root, env))
         print("BENCH", json.dumps(summary), flush=True)
         require(summary["binary_bytes"] <= 10 * MIB, "Binary exceeds 10 MiB")
-        require(max(summary[key] for key in ("peak_bytes", "backup_peak", "restore_peak"))
+        require(max(summary[key] for key in ("peak_bytes", "backup_peak", "verify_peak", "restore_peak"))
                 <= 64 * MIB, "Peak exceeds 64 MiB")
         if summary["p95_ms"] > 500:
             print("::warning::Warm p95 exceeded 500 ms on this host. Investigate before release.")

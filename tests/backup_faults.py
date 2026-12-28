@@ -107,6 +107,17 @@ class BackupFaults(unittest.TestCase):
         self.assertEqual(list((self.project / "moved").iterdir()), [])
         self.assertFalse(any(self.project.glob(".priene-*")))
 
+    def test_manifest_changed_during_restore_prevents_publication(self):
+        process = self.paused_recovery()
+        manifest = self.private / "save/manifest.json"
+        manifest.write_bytes(manifest.read_bytes() + b"\n")
+        process.send_signal(signal.SIGCONT)
+        output, _ = process.communicate(timeout=30)
+        self.assertEqual(process.returncode, 3)
+        self.assertEqual(json.loads(output)["reason"], "verification_failed")
+        self.assertEqual(list(self.skills.iterdir()), [])
+        self.assertFalse(any(self.project.glob(".priene-*")))
+
     def test_kernel_write_limit(self):
         self.assert_unpublished(self.start(preexec_fn=small_file_limit))
 

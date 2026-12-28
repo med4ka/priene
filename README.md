@@ -16,14 +16,23 @@ The optional **Rust CLI** works locally and never runs package scripts. [Install
 | What would I leave behind if I switched agents? | [`priene compare`](#compare-two-collections) |
 | What changed since I last checked? | [`priene passport`](#track-changes-with-a-skill-passport) |
 | How do I move a skill to Codex, Claude Code or OpenCode? | [`priene backup`](#back-up-one-skill) and [`priene restore`](#restore-a-backup) |
+| Did my backup survive a transfer? | [`priene verify`](#verify-a-backup) |
 
 ## Use Priene in a coding agent
 
-The [skill folder](skills/priene) contains the instructions for your agent. Install it once in a folder the agent reads. With no CLI installed, the agent can still inspect local folders and explain what it found. Passport, backup and restore require the Rust executable.
+The [skill folder](skills/priene) contains the instructions for your agent. Install it once in a folder the agent reads. With no CLI installed, the agent can still inspect local folders and explain what it found. Passport, backup, verification and restore require the Rust executable.
 
 ### Install the skill
 
-Get this version of Priene from a terminal, then open the checkout.
+If you use the Skills CLI, run this command from the project you want to inspect. Replace `codex` with `claude-code` or `opencode` for another client.
+
+```sh
+npx skills add med4ka/priene --skill priene --agent codex --project --copy
+```
+
+Check the client picker before installing a second copy. The installer can place OpenCode skills in `.agents/skills`, which Codex also reads. This command follows the repository's default branch. For a specific release, choose the skill ZIP instead.
+
+For a manual installation, clone the repository and open the checkout.
 
 ```sh
 git clone https://github.com/med4ka/priene.git
@@ -304,9 +313,30 @@ Use a named source profile and the exact package folder containing `SKILL.md`. R
 
 Append `--format json` to read the backup result. Check `command` is `backup`, `schema_version` is 1 and `mode` matches `preview` or `apply`. Only exit 0 with `status` equal to `saved` and `verified` equal to true confirms a completed save. A preview returns 0 with `verified` false. Exit 2 signals an existing destination. Exit 3 signals an incomplete check or write. Inspect `reason` before retrying. For `published_unverified`, keep the original and inspect the destination separately.
 
+## Verify a backup
+
+After a successful save, keep the printed `manifest SHA-256` somewhere separate from the backup. The JSON field is `manifest_sha256`. It covers the exact bytes of `manifest.json`, including the list of files, their hashes and the original scope.
+
+After moving the backup, run this read-only check. You can do it before installing a coding agent, even when the original project is gone.
+
+```sh
+priene verify ./private/save-01
+```
+
+Priene checks the manifest, package identity, file list, sizes, contents and applicable Unix execute bits. It reports the source profile, scope, file count, total bytes and manifest digest. It does not create a destination or run any package scripts.
+
+For a stronger check, replace `SAVED_DIGEST` below with the 64 hexadecimal digits you kept when saving. Use the same value when previewing a restore and again if you decide to add `--apply`.
+
+```sh
+priene verify ./private/save-01 --expect-sha256 SAVED_DIGEST
+priene restore ./private/save-01 --to codex --cwd ./new --expect-sha256 SAVED_DIGEST
+```
+
+Exit 0 with `verified` confirms the files match the manifest. Without a separately kept digest, someone could replace both the files and their manifest. Exit 3 means verification could not finish or the backup failed a check. If the reason is `manifest_digest_mismatch`, stop and check your original record. Never substitute a new checksum from a suspect backup.
+
 ## Restore a backup
 
-You can recover a saved package offline even if the original project is gone. Use a backup you trust. Checksums detect differences from the manifest. Anyone who can replace both the manifest and the files can also change their contents.
+You can recover a saved package offline even if the original project is gone. Use a backup you trust. Every preview and restore rechecks the backup. Pass [`--expect-sha256`](#verify-a-backup) on both commands if you kept the manifest checksum.
 
 Start with a preview. Here, `new` is an existing project folder and `private/save-01` is the backup from the previous example.
 
@@ -352,6 +382,7 @@ Capture stdout even on a nonzero exit. A completed check writes one JSON object 
 | `doctor` | 0 `clear`, 2 `review`, 3 `incomplete` | `profiles`, `warnings` and `duplicates` with `agent`, `name` and `paths` |
 | `explain` | 0 `found`, 1 `not_found`, 2 `multiple`, 3 `incomplete` | `agent`, `query`, `boundary`, `scope`, `checked`, `matches` and `candidate` |
 | `compare` | 0 `complete`, 2 `conflict`, 3 `incomplete` | `from`, `to` and `rows` with each package's `name`, `source`, `targets` and `status` |
+| `verify` | 0 `verified`, 3 `incomplete` | `verified`, `manifest_sha256`, `agent`, `scope`, `file_count`, `bytes` and `reason` |
 
 If a profile is absent from a row's `locations`, check that profile's `incomplete` flag before concluding the ID is missing. An empty collection can pass `doctor`. A complete comparison can include `source_only` packages.
 
@@ -405,7 +436,7 @@ python -B tests/release_check.py
 python -B tests/pilot_cases.py
 ```
 
-The measurement script installs one executable in a temporary profile with an empty PATH. It compares 100 pairs of independent packages, records the first launch separately and calculates p95 from the next 30 launches. It also saves a package with a 128 MiB file, removes the synthetic source, verifies all restored file hashes and checks that a second restore preserves a local edit. The Linux CI job repeats the migration with networking disabled.
+The measurement script installs one executable in a temporary profile with an empty PATH. It compares 100 pairs of independent packages, records the first launch separately and calculates p95 from the next 30 launches. It also saves a package with a 128 MiB file, independently calculates the manifest hash, removes the synthetic source, verifies the backup and restores it with the saved digest. It checks all restored file hashes and confirms that a second restore preserves a local edit. The Linux CI job repeats the migration with networking disabled.
 
 `SAMPLES` contains elapsed milliseconds and peak bytes per comparison. `BENCH` contains the executable size and digest, timing and peak memory for each operation. Machine-specific results are evidence for that run. The initial goals are a binary of at most 10 MiB, warm p95 of at most 500 ms and peak memory of at most 64 MiB.
 

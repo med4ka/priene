@@ -5,6 +5,7 @@ use std::process::Command;
 
 use common::Workspace;
 use serde_json::Value;
+use sha2::{Digest, Sha256};
 
 const SKILL: &str = "repo/.agents/skills/review";
 const OUT: &str = "private/save-01";
@@ -57,6 +58,7 @@ fn preview_counts_hidden_files_without_writing_or_disclosing_contents() {
     assert!(!raw.contains(".env"));
     let report: Value = serde_json::from_str(&raw).unwrap();
     assert_eq!(report["status"], "preview");
+    assert!(report["manifest_sha256"].is_null());
     assert_eq!(report["file_count"], 2);
     let size = fs::metadata(source.join("SKILL.md")).unwrap().len();
     assert_eq!(report["bytes"], size + secret.len() as u64);
@@ -87,6 +89,10 @@ fn explicit_backup_preserves_every_file_and_the_manifest_after_source_removal() 
         .unwrap();
     }
     let report = apply(&w, SKILL, OUT, 0);
+    let encoded = fs::read(w.0.join(OUT).join("manifest.json")).unwrap();
+    let digest = format!("{:x}", Sha256::digest(encoded));
+    assert_eq!(report["manifest_sha256"], digest);
+    assert!(w.run(&["verify", OUT], 0).contains(&digest));
     assert_eq!(report["file_count"], 4);
     assert!(report["verified"].as_bool().unwrap());
     fs::rename(&source, w.0.join("offline")).unwrap();

@@ -7,6 +7,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use same_file::Handle;
 use serde::Serialize;
+use sha2::{Digest, Sha256};
 
 use crate::integrity::{self, Check, Entry, component, io_error};
 use crate::{Agent, Context, Report, discovery, manifest};
@@ -308,8 +309,14 @@ pub(crate) fn transaction_in(
     Ok(())
 }
 
+pub(crate) fn manifest_sha256(encoded: &[u8]) -> String {
+    format!("{:x}", Sha256::digest(encoded))
+}
+
 pub(crate) fn verify_archive(dir: &Path, expected: &Inventory, encoded: &[u8]) -> Check<()> {
-    if !discovery::directory(dir)? || fs::read_dir(dir).map_err(io_error)?.count() != 2 {
+    integrity::verify(&dir.join("files"), &expected.files)?;
+    // Recheck the manifest after streaming the payload, which can take several seconds.
+    if !discovery::directory(dir)? || fs::read_dir(dir).map_err(io_error)?.take(3).count() != 2 {
         return Err("verification_failed");
     }
     let path = dir.join("manifest.json");
@@ -323,10 +330,10 @@ pub(crate) fn verify_archive(dir: &Path, expected: &Inventory, encoded: &[u8]) -
     if bytes != encoded {
         return Err("verification_failed");
     }
-    integrity::verify(&dir.join("files"), &expected.files)
+    Ok(())
 }
 
-fn save(source: &Path, out: &Path, inventory: &Inventory, context: &Context<'_>) -> Check<()> {
+fn save(source: &Path, out: &Path, inventory: &Inventory, context: &Context<'_>) -> Check<String> {
     let bytes = serde_json::to_vec_pretty(inventory).map_err(|_| "invalid_manifest")?;
     transaction(out, |stage| {
         let copied = integrity::snapshot(source, Some(&stage.join("files")))?;
@@ -342,7 +349,8 @@ fn save(source: &Path, out: &Path, inventory: &Inventory, context: &Context<'_>)
         integrity::verify(source, &inventory.files)?;
         destination(out, source, context)
     })?;
-    verify_archive(out, inventory, &bytes).map_err(|_| "published_unverified")
+    verify_archive(out, inventory, &bytes).map_err(|_| "published_unverified")?;
+    Ok(manifest_sha256(&bytes))
 }
 
 /// A summary deliberately excludes file names, contents and machine-specific paths.
@@ -356,6 +364,7 @@ pub struct Outcome {
     agent: &'static str,
     scope: Option<String>,
     verified: bool,
+    manifest_sha256: Option<String>,
     file_count: usize,
     bytes: u64,
     reason: Option<&'static str>,
@@ -380,6 +389,7 @@ pub fn backup(
         agent: agent.label(),
         scope: None,
         verified: false,
+        manifest_sha256: None,
         file_count: 0,
         bytes: 0,
         reason: None,
@@ -398,10 +408,10 @@ pub fn backup(
         summary.file_count = inventory.files.len();
         summary.bytes = inventory.files.iter().map(|file| file.size).sum();
         if apply {
-            save(&source, &out, &inventory, context)?;
+            summary.manifest_sha256 = Some(save(&source, &out, &inventory, context)?);
             summary.status = "saved";
             summary.verified = true;
-            summary.next_step = "Keep the original until recovery has been tested.";
+            summary.next_step = "Keep the manifest SHA-256 separately. Keep the original until recovery has been tested.";
         }
         Ok(())
     })();
@@ -442,6 +452,9 @@ impl Outcome {
                 "{} ({} files, {} bytes)",
                 self.status, self.file_count, self.bytes
             )?;
+            if let Some(digest) = &self.manifest_sha256 {
+                writeln!(out, "  manifest SHA-256 {digest}")?;
+            }
             if let Some(reason) = self.reason {
                 writeln!(out, "  {reason}")?;
             }
