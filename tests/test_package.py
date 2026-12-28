@@ -27,6 +27,8 @@ class DistributionTests(unittest.TestCase):
         with zipfile.ZipFile(archive) as bundle:
             self.assertEqual(bundle.namelist(), ["priene/SKILL.md", "priene/agents/openai.yaml"])
             self.assertEqual(bundle.read("priene/SKILL.md"), b"manifest")
+            self.assertTrue(all(entry.compress_type == zipfile.ZIP_STORED
+                                for entry in bundle.infolist()))
         (self.skill / "agents/openai.yaml").unlink()
         with self.assertRaises(FileNotFoundError):
             package.skill_archive(self.skill)
@@ -42,6 +44,13 @@ class DistributionTests(unittest.TestCase):
                 self.assertEqual(bundle.namelist(), [name])
                 self.assertEqual(bundle.read(name), b"binary")
                 self.assertEqual(bundle.getinfo(name).external_attr >> 16 & 0o777, 0o755)
+
+    def test_rejects_empty_or_oversized_executables(self):
+        for size in [0, 10 * 1024 * 1024 + 1]:
+            with self.binary.open("wb") as file:
+                file.truncate(size)
+            with self.assertRaises(RuntimeError):
+                package.binary_archive(self.binary)
 
     def test_check_file_covers_the_zip_and_rejects_changes(self):
         archive = self.root / "priene-v1-test.zip"

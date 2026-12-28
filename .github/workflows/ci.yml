@@ -42,6 +42,18 @@ jobs:
           cargo -V
           python --version
           python -B tests/package_release.py
+      - name: Verify checksums and executable permissions with native tools
+        if: runner.os != 'Windows'
+        working-directory: target/dist
+        run: |
+          if [ "$(uname -s)" = Darwin ]; then
+            shasum -a 256 -c *.zip.sha256
+          else
+            sha256sum -c *.zip.sha256
+          fi
+          host=$(rustc -vV | awk '/^host:/ {print $2}')
+          unzip priene-v*-"$host".zip -d "$RUNNER_TEMP/priene-bin"
+          "$RUNNER_TEMP/priene-bin/priene" --version
       - name: Validate the six pilot fixtures with the release CLI
         run: python -B tests/pilot_cases.py
       - name: Inventory dependency licenses

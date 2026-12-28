@@ -4,7 +4,7 @@ Find missing skills and check what to keep when switching coding agents.
 
 [Install the skill](#install-the-skill) for [Claude Code](#claude-code), [OpenCode](#opencode), [Codex](#codex), [Gemini CLI](#gemini-cli) or [GitHub Copilot](#github-copilot). You can ask questions in your own language without installing Rust.
 
-The optional **Rust CLI** works locally and never runs package scripts. Start with the question you want to answer.
+The optional **Rust CLI** works locally and never runs package scripts. [Install with Cargo](#build-the-rust-cli) or [verify a portable ZIP](#use-a-portable-cli). Start with the question you want to answer.
 
 | Question | Command |
 | --- | --- |
@@ -24,9 +24,11 @@ The [skill folder](skills/priene) contains the instructions for your agent. Inst
 Get this version of Priene from a terminal, then open the checkout.
 
 ```sh
-git clone --branch feature/9-skill-passport https://github.com/med4ka/priene.git
+git clone --branch feature/10-distribution https://github.com/med4ka/priene.git
 cd priene
 ```
+
+If you already have a verified `priene-v0.1.0-skill.zip`, extract it into an empty directory and copy its `priene` folder to one destination below. The ZIP includes `SKILL.md` and `agents/openai.yaml`. The shell examples use the Git checkout.
 
 Choose **one** destination per agent. Project paths start at the root of the project you want to inspect. Personal paths apply across projects on this machine. `~` means your home folder.
 
@@ -129,7 +131,14 @@ Run the line for the agent you installed. A `found` result confirms a local file
 
 The Rust crate lives at the repository root. [Cargo.toml](Cargo.toml) defines the package, [src/main.rs](src/main.rs) handles terminal commands and [src/lib.rs](src/lib.rs) exposes the library. [src/passport.rs](src/passport.rs) handles inventory snapshots and comparisons.
 
-Install [Rust and Cargo](https://rustup.rs/) if needed. Use Rust 1.85 or newer. From the checkout, build and run the CLI without installing it globally.
+With [Rust and Cargo](https://rustup.rs/) 1.85 or newer, install directly from this development branch. Review the source first. Use a trusted commit with `--rev` in place of `--branch` if you need to pin a build.
+
+```sh
+cargo install --locked --git https://github.com/med4ka/priene.git --branch feature/10-distribution priene
+priene --version
+```
+
+If you already cloned the repository, use `cargo install --path . --locked` instead. Include Cargo's bin directory on your PATH. To try the CLI from the checkout without installing it globally, run these commands.
 
 ```sh
 cargo build --release --locked
@@ -138,7 +147,46 @@ cargo run --release --locked -- list --skills-dir ./skills
 
 Look for `priene` in the `custom` profile. To run the executable directly, use `.\target\release\priene.exe --help` in PowerShell or `./target/release/priene --help` on macOS and Linux.
 
-For use in other projects, review the source, run `cargo install --path . --locked` and make sure Cargo's bin directory is on your PATH. Verify with `priene --help` from a different directory. The skill only uses a trusted installation outside the inspected checkout.
+### Use a portable CLI
+
+These packages are release candidates. There is no public binary release yet. [Build your own pair of ZIPs](#verify-a-release-candidate) or use candidates from a trusted build. The executable works without Rust, Python, Node or Git on your PATH.
+
+| Computer | CLI ZIP suffix |
+| --- | --- |
+| Windows x64 | `x86_64-pc-windows-msvc.zip` or `x86_64-pc-windows-gnu.zip` |
+| Linux x64 with glibc | `x86_64-unknown-linux-gnu.zip` |
+| Mac with Apple silicon | `aarch64-apple-darwin.zip` |
+| Mac with Intel processor | `x86_64-apple-darwin.zip` |
+
+Keep the ZIP and its matching `.zip.sha256` together. Verify the digest against the trusted build log before running the executable. A checksum can detect a damaged download. Anyone who can replace both files can also replace the checksum. The candidates have no publisher signature.
+
+**Windows PowerShell** from the folder containing the ZIP. Change the filename to match your build.
+
+```powershell
+$zip = 'priene-v0.1.0-x86_64-pc-windows-msvc.zip'
+$expected = (Get-Content -LiteralPath "$zip.sha256" -Raw -ErrorAction Stop).Split(' ')[0]
+if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -ne $expected) { throw 'Checksum mismatch' }
+if (Test-Path -LiteralPath './priene-bin') { throw 'Choose a new extraction folder' }
+Expand-Archive -LiteralPath $zip -DestinationPath './priene-bin' -ErrorAction Stop
+.\priene-bin\priene.exe --version
+```
+
+**Linux or macOS** from the folder containing the ZIP. Replace the Linux filename with the matching one for your Mac.
+
+```sh
+zip=priene-v0.1.0-x86_64-unknown-linux-gnu.zip
+if [ "$(uname -s)" = Darwin ]; then
+  shasum -a 256 -c "$zip.sha256"
+else
+  sha256sum -c "$zip.sha256"
+fi &&
+  mkdir priene-bin &&
+  unzip "$zip" -d priene-bin &&
+  chmod +x priene-bin/priene &&
+  ./priene-bin/priene --version
+```
+
+Expect `priene 0.1.0`. Move the executable into a trusted personal bin directory on your PATH, outside the project being inspected. Open a new terminal and run `priene --help`. To remove the portable CLI, delete that executable. Your skill folders and backups stay in place.
 
 ## Find skills from the terminal
 
@@ -336,10 +384,16 @@ Keep the original folder until you have tested recovery. A successful file check
 
 ## Verify a release candidate
 
-A Git checkout contains the skill and Rust source. There is no published release in this workflow. You can test the two components independently.
+From the checkout, use the default native Cargo target and Python 3.11 or newer for packaging. Choose a new output folder for each build.
 
-1. For the skill alone, copy `skills/priene` to a supported location in a disposable project. Check the client picker without installing the executable.
-2. For the CLI alone, run `cargo build --release --locked`. Copy only `target/release/priene` or `target/release/priene.exe` into a folder outside the checkout. Run it with `--help` before checking a disposable project. The runtime does not require Cargo, Python, Node or Git on the search path.
+```sh
+python -B -m unittest discover -s tests -p "test_*.py"
+python -B tests/package_release.py --output target/dist
+```
+
+The [packaging check](tests/package_release.py) builds with `--locked`, extracts the CLI and skill into a temporary profile, checks the CLI version and help with an empty PATH, and looks up `priene` in the extracted package. It writes two ZIPs and a SHA-256 file for each. To test the skill separately, copy only the extracted skill into a disposable project and check the client picker.
+
+[Priene CI](.github/workflows/ci.yml) verifies native builds on Windows, Ubuntu and both Mac architectures. Pushes and pull requests discard the archives. Once this workflow is on the default branch, a maintainer can [run it manually](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow) with `keep_candidates` selected to retain the ZIPs and checksums for three days. Review all jobs before using the artifacts. No step publishes a release or creates a tag.
 
 On Windows and Linux, run these checks from the checkout using Python 3.10 or newer after building the release binary. Linux measurements require GNU time at `/usr/bin/time`. Allow at least 600 MiB of temporary space.
 

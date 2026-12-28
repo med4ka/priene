@@ -13,7 +13,7 @@ import zipfile
 from release_check import BINARY, MIB, ROOT, environment, require
 
 
-def archive_files(entries, mode):
+def archive_files(entries, mode, compression):
     """Use fixed timestamps and Unix permissions even on Windows build hosts."""
     data = io.BytesIO()
     with zipfile.ZipFile(data, "w") as bundle:
@@ -22,18 +22,20 @@ def archive_files(entries, mode):
             info = zipfile.ZipInfo(name)
             info.create_system = 3
             info.external_attr = (0o100000 | mode) << 16
-            bundle.writestr(info, source.read_bytes(), compress_type=zipfile.ZIP_DEFLATED)
+            bundle.writestr(info, source.read_bytes(), compress_type=compression)
     return data
 
 
 def binary_archive(binary):
     require(0 < binary.stat().st_size <= 10 * MIB, "Expected a nonempty CLI up to 10 MiB")
-    return archive_files([(binary.name, binary)], 0o755)
+    return archive_files([(binary.name, binary)], 0o755, zipfile.ZIP_DEFLATED)
 
 
 def skill_archive(skill):
+    # Store the two small text files verbatim so zlib versions cannot change the skill digest.
     paths = ("SKILL.md", "agents/openai.yaml")
-    return archive_files([(f"priene/{name}", skill / name) for name in paths], 0o644)
+    return archive_files([(f"priene/{name}", skill / name) for name in paths],
+                         0o644, zipfile.ZIP_STORED)
 
 
 def checksum(path, data):
