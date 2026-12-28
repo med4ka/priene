@@ -136,6 +136,10 @@ def recovery(root, env):
         for i in range(128):
             stream.write(bytes([i]) * MIB)
     original = digest_tree(source)
+    export = ["passport", "export", "--agent", "claude-code", "--cwd", "old",
+              "--out", "private/before.json", "--apply"]
+    saved, _ = launch(root, env, export)
+    require(saved["status"] == "saved" and saved["packages"] == 1, "Passport export failed")
     save = ["backup", "--from", "claude-code", "--cwd", "old", "--skill",
             "old/.claude/skills/large", "--out", "private/save", "--apply"]
     report, backup = launch(root, env, save)
@@ -147,7 +151,12 @@ def recovery(root, env):
     require(report["status"] == "restored" and report["verified"], "Failed restore")
     dest = root / "new/.agents/skills/large"
     require(digest_tree(dest) == original, "Restored bytes differ")
+    check = ["passport", "check", "private/before.json", "--agent", "codex", "--cwd", "new"]
+    same, _ = launch(root, env, check)
+    require(same["status"] == "unchanged", "Passport mismatch after offline recovery")
     (dest / ".hidden").write_bytes(b"new local edit")
+    changed, _ = launch(root, env, check, 2)
+    require(changed["rows"][0]["status"] == "modified", "Passport missed a local edit")
     edited = digest_tree(dest)
     conflict, _ = launch(root, env, restore, 2)
     require(conflict["status"] == "conflict" and digest_tree(dest) == edited, "Overwrite")

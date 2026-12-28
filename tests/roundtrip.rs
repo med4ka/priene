@@ -324,10 +324,10 @@ fn staging_directories_and_overlapping_destinations_are_blocked() {
 
 #[test]
 fn links_cannot_redirect_a_restore() {
+    #[cfg(windows)]
+    use common::link_dir;
     #[cfg(unix)]
     use std::os::unix::fs::symlink as link_dir;
-    #[cfg(windows)]
-    use std::os::windows::fs::symlink_dir as link_dir;
     let w = fixture();
     link_dir(w.0.join("standalone"), w.0.join("new/.agents")).unwrap();
     restore(&w, true, 3);
@@ -476,10 +476,10 @@ fn collision_checks_use_the_target_clients_identity_rules() {
 
 #[test]
 fn linked_configuration_and_fallback_roots_cannot_redirect_recovery() {
+    #[cfg(windows)]
+    use common::link_dir;
     #[cfg(unix)]
     use std::os::unix::fs::symlink as link_dir;
-    #[cfg(windows)]
-    use std::os::windows::fs::symlink_dir as link_dir;
     let w = archived("codex", "repo", "home/.agents/skills/review");
     link_dir(w.0.join("standalone"), w.0.join("home/.config")).unwrap();
     recover(&w, "opencode", true, 3);

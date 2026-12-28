@@ -133,6 +133,23 @@ fn a_move_between_devices_preserves_bytes_but_scope_and_renames_matter() {
 }
 
 #[test]
+fn a_move_into_a_subproject_changes_visibility_even_when_bytes_match() {
+    let w = Workspace::isolated();
+    w.skill("repo");
+    save(&w);
+    let target = w.0.join("repo/src/.agents/skills/review");
+    fs::create_dir_all(target.parent().unwrap()).unwrap();
+    fs::rename(w.0.join(REVIEW), &target).unwrap();
+    let args = ["check", "--cwd", "repo/src"];
+    let moved = run(&w, &args, 2);
+    assert_eq!(moved["rows"][0]["status"], "scope_changed");
+    fs::write(target.join("extra"), b"changed").unwrap();
+    let edited = run(&w, &args, 2);
+    assert_eq!(edited["rows"][0]["status"], "modified");
+    assert_eq!(edited["rows"][0]["scope_changed"], true);
+}
+
+#[test]
 fn duplicate_names_retain_multiplicity_and_disagreement_is_ambiguous() {
     let w = Workspace::isolated();
     w.skill("repo");
@@ -142,6 +159,8 @@ fn duplicate_names_retain_multiplicity_and_disagreement_is_ambiguous() {
     fs::remove_dir_all(w.0.join(REVIEW)).unwrap();
     let result = run(&w, &["check", "--cwd", "repo"], 2);
     assert_eq!(result["rows"][0]["status"], "conflict");
+    assert_eq!(result["rows"][0]["before"], 2);
+    assert_eq!(result["rows"][0]["after"], 1);
 }
 
 #[test]

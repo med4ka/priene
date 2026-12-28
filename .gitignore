@@ -4,6 +4,7 @@
 !skills/priene/SKILL.md
 
 /target/
+priene-passport.json
 __pycache__/
 *.py[cod]
 .venv/

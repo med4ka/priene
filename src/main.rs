@@ -3,8 +3,8 @@ use std::ffi::{OsStr, OsString};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use priene::report::Document;
 use priene::passport;
+use priene::report::Document;
 use priene::{Agent, Context};
 
 const USAGE: &str = "Usage:
@@ -89,9 +89,7 @@ fn options(args: impl Iterator<Item = OsString>, command: &str) -> Result<Option
             "--skills-dir" if inventory && parsed.profiles.is_empty() => {
                 parsed.profiles.push(Agent::Custom(value.into()));
             }
-            "--agent" if single && parsed.from.is_none() => {
-                parsed.from = Some(profile(&value)?)
-            }
+            "--agent" if single && parsed.from.is_none() => parsed.from = Some(profile(&value)?),
             "--skills-dir" if single && parsed.from.is_none() => {
                 parsed.from = Some(Agent::Custom(value.into()));
             }
@@ -99,7 +97,9 @@ fn options(args: impl Iterator<Item = OsString>, command: &str) -> Result<Option
                 parsed.from = Some(profile(&value)?)
             }
             "--skill" if backup && parsed.skill.is_none() => parsed.skill = Some(value.into()),
-            "--out" if (backup || export) && parsed.out.is_none() => parsed.out = Some(value.into()),
+            "--out" if (backup || export) && parsed.out.is_none() => {
+                parsed.out = Some(value.into())
+            }
             "--from-dir" if compare && parsed.from.is_none() => {
                 parsed.from = Some(Agent::Custom(value.into()));
             }
@@ -191,7 +191,10 @@ fn run() -> Result<u8, &'static str> {
         passport::diff(&files[0], &files[1]).write(stdout, json)
     } else if matches!(command, "export" | "check") {
         let agent = opts.from.unwrap_or(Agent::Codex);
-        let path = opts.out.or_else(|| files.pop()).unwrap_or_else(|| "priene-passport.json".into());
+        let path = opts
+            .out
+            .or_else(|| files.pop())
+            .unwrap_or_else(|| "priene-passport.json".into());
         let report = if command == "export" {
             passport::export(&agent, &context, &path, opts.apply)
         } else {

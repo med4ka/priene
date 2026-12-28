@@ -189,7 +189,7 @@ fn link_dir(target: &Path, link: &Path) {
 
 #[cfg(windows)]
 fn link_dir(target: &Path, link: &Path) {
-    std::os::windows::fs::symlink_dir(target, link).unwrap();
+    common::link_dir(target, link).unwrap();
 }
 
 #[test]

@@ -28,6 +28,8 @@ struct Passport {
 struct Skill {
     name: String,
     scope: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    project_depth: Option<usize>,
     sha256: String,
 }
 
@@ -59,14 +61,15 @@ impl Passport {
                 hash.update(file.size.to_be_bytes());
                 hash.update(file.sha256.as_bytes());
             }
-            let scope = match package.scope {
-                Scope::Personal => "user",
-                Scope::Project(_) => "project",
-                Scope::Explicit => "custom",
+            let (scope, project_depth) = match package.scope {
+                Scope::Personal => ("user", None),
+                Scope::Project(depth) => ("project", Some(depth)),
+                Scope::Explicit => ("custom", None),
             };
             skills.push(Skill {
                 name: package.id,
                 scope: scope.to_owned(),
+                project_depth,
                 sha256: format!("{:x}", hash.finalize()),
             });
         }
@@ -110,8 +113,12 @@ impl Passport {
             };
             if !valid_name(&skill.name)
                 || !scope_ok
+                || (skill.scope == "project") != skill.project_depth.is_some()
                 || skill.sha256.len() != 64
-                || !skill.sha256.bytes().all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+                || !skill
+                    .sha256
+                    .bytes()
+                    .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
             {
                 return Err("invalid_passport");
             }
@@ -130,7 +137,10 @@ fn destination(path: &Path, agent: &Agent, context: &Context<'_>) -> Check<()> {
         return Err("destination_exists");
     }
     if integrity::staging(path)
-        || path.file_name().and_then(|s| s.to_str()).is_none_or(|s| s.eq_ignore_ascii_case("SKILL.md"))
+        || path
+            .file_name()
+            .and_then(|s| s.to_str())
+            .is_none_or(|s| s.eq_ignore_ascii_case("SKILL.md"))
     {
         return Err("unsafe_destination");
     }
@@ -142,7 +152,10 @@ fn destination(path: &Path, agent: &Agent, context: &Context<'_>) -> Check<()> {
     }
     if let Agent::Custom(root) = agent {
         let root = fs::canonicalize(root).map_err(io_error)?;
-        if fs::canonicalize(parent).map_err(io_error)?.starts_with(root) {
+        if fs::canonicalize(parent)
+            .map_err(io_error)?
+            .starts_with(root)
+        {
             return Err("overlap");
         }
     }
@@ -174,7 +187,8 @@ fn save(agent: &Agent, context: &Context<'_>, path: &Path, apply: bool) -> Check
         }
         destination(&path, agent, context)?;
         file.persist_noclobber(&path).map_err(|err| {
-            if err.error.kind() == io::ErrorKind::AlreadyExists || backup::exists(&path) == Ok(true) {
+            if err.error.kind() == io::ErrorKind::AlreadyExists || backup::exists(&path) == Ok(true)
+            {
                 "destination_exists"
             } else {
                 "exclusive_publish_failed"
@@ -191,6 +205,9 @@ fn save(agent: &Agent, context: &Context<'_>, path: &Path, apply: bool) -> Check
 struct Row {
     name: String,
     status: &'static str,
+    before: usize,
+    after: usize,
+    scope_changed: bool,
 }
 
 fn changes(before: &Passport, after: &Passport) -> Vec<Row> {
@@ -216,6 +233,10 @@ fn changes(before: &Passport, after: &Passport) -> Vec<Row> {
             Row {
                 name: name.to_owned(),
                 status,
+                before: left.len(),
+                after: right.len(),
+                scope_changed: matches!((left.as_slice(), right.as_slice()), ([a], [b])
+                    if a.scope != b.scope || a.project_depth != b.project_depth),
             }
         })
         .collect()
@@ -239,7 +260,11 @@ pub struct Outcome {
 }
 
 impl Outcome {
-    fn new(action: &'static str, mode: &'static str, result: Check<(Passport, Option<Passport>)>) -> Self {
+    fn new(
+        action: &'static str,
+        mode: &'static str,
+        result: Check<(Passport, Option<Passport>)>,
+    ) -> Self {
         let mut outcome = Self {
             schema_version: 1,
             command: "passport",
@@ -295,19 +320,40 @@ impl Outcome {
         } else if let Some(reason) = self.reason {
             writeln!(out, "{} ({reason})", self.status)?;
             if reason == "incomplete_scan" {
-                writeln!(out, "Run priene doctor with the same profile before retrying.")?;
+                writeln!(
+                    out,
+                    "Run priene doctor with the same profile before retrying."
+                )?;
             }
         } else {
             let source = self.source.as_deref().unwrap_or_default();
-            writeln!(out, "{} ({} recorded packages in {source})", self.status, self.packages)?;
+            writeln!(
+                out,
+                "{} ({} recorded packages in {source})",
+                self.status, self.packages
+            )?;
             if let Some(target) = &self.target {
                 let changed = self.rows.iter().filter(|row| row.status != "unchanged");
-                writeln!(out, "Changed IDs in {target}: {} of {}", changed.clone().count(), self.rows.len())?;
+                writeln!(
+                    out,
+                    "Changed IDs in {target}: {} of {}",
+                    changed.clone().count(),
+                    self.rows.len()
+                )?;
                 for row in changed {
-                    writeln!(out, "  {}  {}", row.status, row.name)?;
+                    write!(out, "  {}  {}", row.status, row.name)?;
+                    if row.status == "conflict" {
+                        write!(out, "  ({} before, {} now)", row.before, row.after)?;
+                    } else if row.status == "modified" && row.scope_changed {
+                        write!(out, "  (scope also changed)")?;
+                    }
+                    writeln!(out)?;
                 }
             } else {
-                writeln!(out, "Keep IDs and digests private. A passport cannot restore files.")?;
+                writeln!(
+                    out,
+                    "Keep IDs and digests private. A passport cannot restore files."
+                )?;
             }
             writeln!(out, "Local files only. Client activation was not checked.")?;
         }
@@ -325,14 +371,14 @@ pub fn export(agent: &Agent, context: &Context<'_>, path: &Path, apply: bool) ->
 
 /// Compare a saved passport with one live profile explicitly selected by the caller.
 pub fn check(agent: &Agent, context: &Context<'_>, path: &Path) -> Outcome {
-    let result = Passport::load(path).and_then(|old| {
-        Passport::capture(agent, context).map(|new| (old, Some(new)))
-    });
+    let result = Passport::load(path)
+        .and_then(|old| Passport::capture(agent, context).map(|new| (old, Some(new))));
     Outcome::new("check", "read_only", result)
 }
 
 /// Compare two saved inventories without consulting installed skills.
 pub fn diff(old: &Path, new: &Path) -> Outcome {
-    let result = Passport::load(old).and_then(|old| Passport::load(new).map(|new| (old, Some(new))));
+    let result =
+        Passport::load(old).and_then(|old| Passport::load(new).map(|new| (old, Some(new))));
     Outcome::new("diff", "read_only", result)
 }

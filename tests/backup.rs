@@ -253,10 +253,10 @@ fn case_collisions_and_shared_parents_fail_before_staging() {
 fn refuses_linked_inputs_and_output_parents() {
     let w = workspace();
     let link = w.0.join("alias");
+    #[cfg(windows)]
+    use common::link_dir;
     #[cfg(unix)]
     use std::os::unix::fs::symlink as link_dir;
-    #[cfg(windows)]
-    use std::os::windows::fs::symlink_dir as link_dir;
     link_dir(w.0.join("private"), &link).unwrap();
     apply(&w, SKILL, "alias/save", 3);
     link_dir(w.0.join("standalone"), w.0.join(SKILL).join("link")).unwrap();

@@ -7,6 +7,31 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 static NEXT: AtomicUsize = AtomicUsize::new(0);
 
+/// Exercise Windows reparse-point checks even on hosts without symlink privileges.
+#[cfg(windows)]
+pub fn link_dir(
+    target: impl AsRef<std::path::Path>,
+    link: impl AsRef<std::path::Path>,
+) -> std::io::Result<()> {
+    let target = target.as_ref();
+    let link = link.as_ref();
+    match std::os::windows::fs::symlink_dir(target, link) {
+        Err(err) if err.raw_os_error() == Some(1314) => {
+            let status = Command::new("powershell.exe")
+                .args(["-NoProfile", "-NonInteractive", "-Command",
+                    "New-Item -ItemType Junction -Path $env:TEST_LINK -Target $env:TEST_TARGET -ErrorAction Stop | Out-Null"])
+                .env("TEST_TARGET", target)
+                .env("TEST_LINK", link)
+                .status()?;
+            if !status.success() {
+                return Err(err);
+            }
+            Ok(())
+        }
+        result => result,
+    }
+}
+
 pub struct Workspace(pub PathBuf);
 
 impl Workspace {
