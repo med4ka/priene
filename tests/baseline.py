@@ -88,7 +88,7 @@ def codex_skills(cwd, env):
 
 def cleanup_profile(profile_dir):
     """Allow Windows to release a transient app-server handle, then fail visibly."""
-    for delay in (0.1, 0.2, 0.4, 0.8, 1.6):
+    for delay in (0.1, 0.2, 0.4, 0.8, 1.6, 3.2, 6.4, 8.0, 8.0):
         try:
             profile_dir.cleanup()
             return
