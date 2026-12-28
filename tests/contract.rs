@@ -5,6 +5,19 @@ use std::fs;
 use common::Workspace;
 use serde_json::Value;
 
+#[test]
+fn version_matches_the_installed_crate_and_takes_no_arguments() {
+    let w = Workspace::isolated();
+    for flag in ["--version", "-V"] {
+        assert_eq!(
+            w.run(&[flag], 0),
+            concat!("priene ", env!("CARGO_PKG_VERSION"), "\n")
+        );
+        w.run(&[flag, "--apply"], 64);
+    }
+    assert!(w.run(&["--help"], 0).contains("--version"));
+}
+
 fn report(w: &Workspace, args: &[&str], code: i32) -> Value {
     let mut json = args.to_vec();
     json.extend(["--format", "json"]);

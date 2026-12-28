@@ -8,6 +8,7 @@ use priene::report::Document;
 use priene::{Agent, Context};
 
 const USAGE: &str = "Usage:
+  priene --version | -V
   priene list   [--agent AGENT ... | --all | --skills-dir DIR]
   priene doctor [--agent AGENT ... | --all | --skills-dir DIR]
   priene explain NAME [--agent AGENT | --skills-dir DIR] [--candidate DIR]
@@ -140,6 +141,13 @@ fn run() -> Result<u8, &'static str> {
     };
     let mut files = Vec::new();
     let name = match command {
+        "--version" | "-V" => {
+            if args.next().is_some() {
+                return Err("Version takes no arguments.");
+            }
+            println!("priene {}", env!("CARGO_PKG_VERSION"));
+            return Ok(0);
+        }
         "--help" | "-h" => {
             println!("{USAGE}");
             return Ok(0);
