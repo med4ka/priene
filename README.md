@@ -2,7 +2,7 @@
 
 Find missing skills and check what to keep when switching coding agents.
 
-Use the [Agent Skill in Codex](#use-it-in-codex) or [another agent](#use-priene-with-other-agents) to investigate in your own language. It can guide you through the relevant folders without installing Rust.
+[Install the skill](#install-the-skill) for [Claude Code](#claude-code), [OpenCode](#opencode), [Codex](#codex), [Gemini CLI](#gemini-cli) or [GitHub Copilot](#github-copilot). You can ask questions in your own language without installing Rust.
 
 The optional **Rust CLI** works locally and never runs package scripts. Start with the question you want to answer.
 
@@ -15,17 +15,134 @@ The optional **Rust CLI** works locally and never runs package scripts. Start wi
 | What changed since I last checked? | [`priene passport`](#track-changes-with-a-skill-passport) |
 | How do I move a skill to Codex, Claude Code or OpenCode? | [`priene backup`](#back-up-one-skill) and [`priene restore`](#restore-a-backup) |
 
-## Find skills from the terminal
+## Use Priene in a coding agent
 
-With Rust 1.85 or newer, run this from the repository root to try Priene on its own bundled skill.
+The [skill folder](skills/priene) contains the instructions for your agent. Install it once in a folder the agent reads. With no CLI installed, the agent can still inspect local folders and explain what it found. Passport, backup and restore require the Rust executable.
+
+### Install the skill
+
+Get this version of Priene from a terminal, then open the checkout.
 
 ```sh
+git clone --branch feature/9-skill-passport https://github.com/med4ka/priene.git
+cd priene
+```
+
+Choose **one** destination per agent. Project paths start at the root of the project you want to inspect. Personal paths apply across projects on this machine. `~` means your home folder.
+
+| Agent | Project folder | Personal folder |
+| --- | --- | --- |
+| [Claude Code](#claude-code) | `.claude/skills/priene` | `~/.claude/skills/priene` |
+| [OpenCode](#opencode) | `.opencode/skills/priene` | `~/.config/opencode/skills/priene` |
+| [Codex](#codex) | `.agents/skills/priene` | `~/.agents/skills/priene` |
+| [Gemini CLI](#gemini-cli) | `.gemini/skills/priene` | `~/.gemini/skills/priene` |
+| [GitHub Copilot](#github-copilot) | `.github/skills/priene` | `~/.copilot/skills/priene` |
+
+Copy the contents of `skills/priene` into the chosen destination. Keep `SKILL.md` directly inside `priene`. If a copy already exists, inspect it before making changes. The examples below install for your Codex user. Replace the destination with a path from the table for another client.
+
+**PowerShell** from the Priene checkout
+
+```powershell
+$dest = Join-Path $HOME '.agents/skills/priene'
+if (Test-Path -LiteralPath $dest) { throw "Priene already exists at $dest" }
+New-Item -ItemType Directory -Path $dest -ErrorAction Stop | Out-Null
+Copy-Item -Path './skills/priene/*' -Destination $dest -Recurse -ErrorAction Stop
+Test-Path -LiteralPath (Join-Path $dest 'SKILL.md')
+```
+
+**macOS or Linux** from the Priene checkout
+
+```sh
+dest="$HOME/.agents/skills/priene"
+mkdir -p "$(dirname "$dest")" && mkdir "$dest" && cp -R skills/priene/. "$dest/"
+test -f "$dest/SKILL.md" && echo "Priene skill found"
+```
+
+Open a fresh session in the project you want to inspect. If several agents share a machine, check whether they already see the same copy. For example, OpenCode also reads `.agents/skills` and `.claude/skills`. Another copy may override the first.
+
+### Claude Code
+
+Start `claude` in your project. Type `/priene` in the prompt to select the [Claude Code skill](https://code.claude.com/docs/en/skills). Claude can also load it when a request matches its description.
+
+```text
+/priene I'm moving this project to Codex. Which Claude Code skills are absent there?
+List conflicts and leave all files unchanged.
+```
+
+If the command is missing, check `.claude/skills/priene/SKILL.md` in the project or your personal Claude folder. Start Claude from the same project.
+
+### OpenCode
+
+Start `opencode` in your project. Ask the agent to load the exact [OpenCode skill ID](https://opencode.ai/docs/skills/). The folder name supplies the ID.
+
+```text
+Load the priene skill using the skill tool. Check why review appears twice in
+OpenCode. Compare project and personal locations without changing either.
+```
+
+If it cannot load the skill, check that the directory is named `priene`, the manifest has a description and your agent permits the `skill` tool. Check for another copy under the shared roots.
+
+### Codex
+
+Open the project in Codex. In the CLI or IDE, select Priene with `/skills` or type `$priene` in the prompt. [Codex can also select skills automatically](https://learn.chatgpt.com/docs/build-skills).
+
+```text
+$priene Aku pindah dari Claude Code ke Codex. Skill mana yang harus kusimpan?
+Periksa dulu tanpa mengubah berkas.
+```
+
+If Priene is missing, verify `.agents/skills/priene/SKILL.md` from the project root or your home folder. Check the working directory and reopen the picker.
+
+### Gemini CLI
+
+Start `gemini`. Run `/skills reload` and `/skills list` to check discovery. Ask [Gemini CLI](https://geminicli.com/docs/cli/skills/) to use the skill in a normal prompt.
+
+```text
+Use the priene skill to compare this project's Gemini CLI skills with Codex.
+Which packages have different files?
+```
+
+### GitHub Copilot
+
+Open the repository in a [Copilot client that supports agent skills](https://docs.github.com/en/copilot/concepts/customizations/agent-skills). For a shared project, put the package under `.github/skills/priene`. Ask Copilot in agent mode.
+
+```text
+Use the priene skill to inspect this repository's Copilot skills.
+Which ones would also be visible on disk to Claude Code?
+```
+
+A remote session can only inspect files available in that environment. For personal skills on your laptop, use a local session.
+
+### Verify the result
+
+Ask the agent to identify which folders it checked and whether it used the CLI. If the [Rust CLI](#build-the-rust-cli) is on your PATH, you can independently check one profile from the project directory.
+
+```sh
+priene explain priene --agent claude-code
+priene explain priene --agent opencode
+priene explain priene --agent codex
+```
+
+Run the line for the agent you installed. A `found` result confirms a local file match. Use the client itself to verify that it can load the skill.
+
+## Build the Rust CLI
+
+The Rust crate lives at the repository root. [Cargo.toml](Cargo.toml) defines the package, [src/main.rs](src/main.rs) handles terminal commands and [src/lib.rs](src/lib.rs) exposes the library. [src/passport.rs](src/passport.rs) handles inventory snapshots and comparisons.
+
+Install [Rust and Cargo](https://rustup.rs/) if needed. Use Rust 1.85 or newer. From the checkout, build and run the CLI without installing it globally.
+
+```sh
+cargo build --release --locked
 cargo run --release --locked -- list --skills-dir ./skills
 ```
 
-Look for `priene` in the `custom` profile. This example scans only the repository's `skills` folder.
+Look for `priene` in the `custom` profile. To run the executable directly, use `.\target\release\priene.exe --help` in PowerShell or `./target/release/priene --help` on macOS and Linux.
 
-Cargo builds `target/release/priene` (`priene.exe` on Windows). The remaining examples assume the binary is on your PATH. Replace `../my project` with your project folder or omit `--cwd` to start in the current directory.
+For use in other projects, review the source, run `cargo install --path . --locked` and make sure Cargo's bin directory is on your PATH. Verify with `priene --help` from a different directory. The skill only uses a trusted installation outside the inspected checkout.
+
+## Find skills from the terminal
+
+The remaining examples assume the binary is on your PATH. Replace `../my project` with your project folder or omit `--cwd` to start in the current directory.
 
 ```sh
 priene list --cwd "../my project"
@@ -105,9 +222,11 @@ Both commands default to `codex` and `priene-passport.json`. Select the same pro
 priene passport diff ./private/before.json ./private/after.json
 ```
 
-Entries are sorted by ID and include scope (`project`, `user` or `custom`) and a SHA-256 digest of relative file names and bytes, including hidden files. The passport omits paths, source URLs, timestamps, permission bits and file contents. It cannot recover files or establish authenticity. Keep a [backup](#back-up-one-skill) for recovery.
+Keep passports outside version control. Use absolute paths for output files outside your working directory. Parent segments (`..`) are rejected in output paths.
 
-Use `--format json` for a report with `schema_version` 1, `command` set to `passport` and `action` set to `export`, `check` or `diff`. Export exits with 0 for a preview or save and 2 for an existing destination. Check and diff exit with 0 for no changes and 2 for changes. Rows show `unchanged`, `added`, `missing`, `modified`, `scope_changed` or `conflict` for a changed group of duplicates. Exit 3 means incomplete evidence. Resolve the problem before drawing conclusions.
+Entries are sorted by ID and include scope (`project`, `user` or `custom`) and a SHA-256 digest of relative file names and bytes, including hidden files. For project packages the passport records the depth below the project root. Moving a skill into a subproject can change its visibility. A move between folders at the same depth with an identical ID and contents is invisible. The passport omits paths, source URLs, timestamps, permission bits and file contents. It cannot recover files or establish authenticity. Keep a [backup](#back-up-one-skill) for recovery.
+
+Each scan accepts up to 1,000 manifests and 1 GiB of package data. A passport can occupy up to 4 MiB. Files must stay stable while scanning. Use `--format json` for a report with `schema_version` 1, `command` set to `passport` and `action` set to `export`, `check` or `diff`. Export exits with 0 for a preview or save and 2 for an existing destination. Check and diff exit with 0 for no changes and 2 for changes. Rows include before and after counts. For single copies, `scope_changed` can be true alongside a `modified` status. Rows show `unchanged`, `added`, `missing`, `modified`, `scope_changed` or `conflict` for a changed group of duplicates. Exit 3 means incomplete evidence. Resolve the problem before drawing conclusions.
 
 ## Back up one skill
 
@@ -152,6 +271,8 @@ Choose the target with `--to`. Each destination below receives the original pack
 | `codex` | `.agents/skills` | `~/.agents/skills` |
 | `claude-code` | `.claude/skills` | `~/.claude/skills` |
 | `opencode` | `.opencode/skills` | `~/.config/opencode/skills` |
+
+Priene checks the target’s other roots in the same scope before it writes. For example, OpenCode may already see a matching ID under `.claude/skills`. An existing match blocks recovery.
 
 Review the destination and warnings. For example, a Codex restore warns if the original manifest lacks a frontmatter `name`. Priene preserves the original bytes. If the preview matches your intent, add `--apply` and then check discovery in the target profile.
 
@@ -206,29 +327,6 @@ Copy the [Priene package](skills/priene) into **one** supported root so that the
 The profiles inventory standard `SKILL.md` folders from the working directory up to the nearest Git root and in the user's home. They do not simulate each client's precedence rules, plugin settings, extra directories or permissions. OpenCode uses the package folder as the ID. Antigravity layouts deeper than one package level are marked for review. For Orca, `orca` covers shared folders only. Also check the profile of the agent running the session.
 
 For a different agent that can read files, ask it to read [SKILL.md](skills/priene/SKILL.md) and follow its read-only review steps. This requires access to the project. Automatic discovery depends on the client.
-
-## Use it in Codex
-
-Copy the entire [`skills/priene`](skills/priene) directory into one of these locations.
-
-| Scope | Expected file |
-| --- | --- |
-| One repository | `.agents/skills/priene/SKILL.md` at the repository root |
-| All projects | `~/.agents/skills/priene/SKILL.md` in your home directory |
-
-Choose one location to avoid duplicate entries. If it already contains a copy, compare the folders before replacing anything. Open the project in Codex and look for `$priene` in the skill picker.
-
-```text
-$priene I'm moving this project from Claude Code to Codex.
-Which skills should I save before I remove the old setup?
-```
-
-You can also ask about a single skill or request a comparison in Indonesian.
-
-```text
-$priene Why does release-notes appear twice in this project?
-$priene Aku pindah dari Antigravity ke Codex. Skill mana yang perlu kusimpan?
-```
 
 ## What to expect
 
