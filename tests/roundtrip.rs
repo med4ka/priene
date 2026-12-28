@@ -159,6 +159,29 @@ fn a_missing_codex_name_is_reported_without_rewriting_the_skill() {
 }
 
 #[test]
+fn overlapping_personal_and_nested_project_roots_require_review() {
+    let w = Workspace::isolated();
+    let cwd = "home/.agents/skills/checkout";
+    fs::create_dir(w.0.join("private")).unwrap();
+    w.skill(cwd);
+    fs::create_dir(w.0.join(cwd).join(".git")).unwrap();
+    let args = [
+        "backup",
+        "--from",
+        "codex",
+        "--cwd",
+        cwd,
+        "--skill",
+        "home/.agents/skills/checkout/.agents/skills/review",
+        "--out",
+        SAVED,
+        "--apply",
+    ];
+    assert!(w.run(&args, 3).contains("ambiguous_layout"));
+    assert!(!w.0.join(SAVED).exists());
+}
+
+#[test]
 fn parent_segments_cannot_extend_backup_scope_to_a_sibling() {
     let w = Workspace::isolated();
     fs::create_dir(w.0.join("private")).unwrap();

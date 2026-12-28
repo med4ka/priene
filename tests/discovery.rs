@@ -138,6 +138,28 @@ fn invalid_search_root_cannot_hide_a_visible_match() {
     assert!(report.contains("user:/.agents/skills/review/SKILL.md"));
 }
 
+#[cfg(unix)]
+#[test]
+fn a_root_that_cannot_be_listed_is_marked_skipped() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let w = Workspace::isolated();
+    w.skill("repo");
+    let root = w.0.join("repo/.agents/skills");
+    let original = fs::metadata(&root).unwrap().permissions();
+    fs::set_permissions(&root, fs::Permissions::from_mode(0o111)).unwrap();
+    // Privileged users can still list directories without read permission.
+    let blocked = fs::read_dir(&root).is_err();
+    let report = w.explain("repo", if blocked { 3 } else { 0 });
+    fs::set_permissions(&root, original).unwrap();
+    if blocked {
+        assert!(report.contains("checked repo:/.agents/skills (skipped)"));
+        assert!(report.contains("warning unreadable repo:/.agents/skills"));
+    } else {
+        assert!(report.contains("checked repo:/.agents/skills (read)"));
+    }
+}
+
 #[test]
 fn invalid_and_oversized_headers_are_incomplete() {
     let w = Workspace::isolated();

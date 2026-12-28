@@ -235,7 +235,10 @@ fn list_groups_by_client_id_and_preserves_every_location() {
     let rows = result["rows"].as_array().unwrap();
     assert_eq!(rows.len(), 3);
     assert_eq!(rows[0]["name"], "alpha");
-    assert_eq!(rows[0]["locations"]["opencode"].as_array().unwrap().len(), 1);
+    assert_eq!(
+        rows[0]["locations"]["opencode"].as_array().unwrap().len(),
+        1
+    );
     assert_eq!(rows[1]["name"], "publish");
     assert!(rows[1]["locations"]["opencode"].is_null());
     assert_eq!(rows[2]["name"], "review");
