@@ -213,3 +213,142 @@ fn invalid_json_requests_leave_stdout_empty() {
         64,
     );
 }
+
+#[test]
+fn list_groups_by_client_id_and_preserves_every_location() {
+    let w = Workspace::isolated();
+    w.skill("repo");
+    w.skill("home");
+    w.manifest(
+        "repo/.claude/skills/alpha",
+        b"---\nname: publish\ndescription: PRIVATE\n---\nDo not print.",
+    );
+    let args = ["list", "--cwd", "repo/src"];
+    let result = report(&w, &args, 0);
+    assert_eq!(result["status"], "complete");
+    let profiles = result["profiles"].as_array().unwrap();
+    assert_eq!(profiles.len(), 3);
+    assert_eq!(profiles[0]["agent"], "codex");
+    assert_eq!(profiles[0]["packages"], 2);
+    assert_eq!(profiles[1]["agent"], "claude-code");
+    assert_eq!(profiles[2]["agent"], "opencode");
+    let rows = result["rows"].as_array().unwrap();
+    assert_eq!(rows.len(), 3);
+    assert_eq!(rows[0]["name"], "alpha");
+    assert_eq!(rows[0]["locations"]["opencode"].as_array().unwrap().len(), 1);
+    assert_eq!(rows[1]["name"], "publish");
+    assert!(rows[1]["locations"]["opencode"].is_null());
+    assert_eq!(rows[2]["name"], "review");
+    assert_eq!(
+        rows[2]["locations"]["codex"],
+        serde_json::json!(["repo:/.agents/skills/review", "user:/.agents/skills/review"])
+    );
+    let text = w.run(&args, 0);
+    for item in ["codex", "claude-code", "opencode", "review", "publish"] {
+        assert!(text.contains(item));
+    }
+    assert!(!text.contains("PRIVATE"));
+    assert!(!result.to_string().contains("Do not print"));
+}
+
+#[test]
+fn doctor_distinguishes_shared_roots_from_duplicate_ids_in_one_profile() {
+    let w = Workspace::isolated();
+    w.skill("repo");
+    let args = ["doctor", "--cwd", "repo"];
+    let clear = report(&w, &args, 0);
+    assert_eq!(clear["status"], "clear");
+    assert_eq!(clear["duplicates"], serde_json::json!([]));
+    w.skill("home");
+    let result = report(&w, &args, 2);
+    assert_eq!(result["status"], "review");
+    let duplicates = result["duplicates"].as_array().unwrap();
+    assert_eq!(duplicates.len(), 2);
+    assert_eq!(duplicates[0]["agent"], "codex");
+    assert_eq!(duplicates[0]["name"], "review");
+    assert_eq!(duplicates[0]["paths"].as_array().unwrap().len(), 2);
+    assert_eq!(duplicates[1]["agent"], "opencode");
+    let text = w.run(&args, 2);
+    assert!(text.contains("repo:/.agents/skills/review"));
+    assert!(text.contains("user:/.agents/skills/review"));
+    assert!(text.contains("duplicate"));
+}
+
+#[test]
+fn incomplete_profiles_preserve_known_results_without_claiming_absence() {
+    let w = Workspace::isolated();
+    w.skill("repo");
+    w.skill("home");
+    w.manifest("repo/.claude/skills/broken", b"no header");
+    for command in ["doctor", "list"] {
+        let args = [command, "--cwd", "repo"];
+        let result = report(&w, &args, 3);
+        assert_eq!(result["status"], "incomplete");
+        assert_eq!(result["profiles"][0]["incomplete"], false);
+        assert_eq!(result["profiles"][1]["incomplete"], true);
+        assert_eq!(result["warnings"][0]["side"], "claude-code");
+        assert_eq!(result["warnings"][0]["reason"], "invalid_header");
+        assert_eq!(result["next_step"]["action"], "review_warnings");
+        let text = w.run(&args, 3);
+        assert!(text.contains("incomplete"));
+        assert!(text.contains("review"));
+        if command == "list" {
+            assert!(text.contains('?'));
+        } else {
+            assert_eq!(result["duplicates"].as_array().unwrap().len(), 2);
+        }
+    }
+}
+
+#[test]
+fn doctor_reviews_metadata_without_exposing_custom_roots_or_writing_files() {
+    let w = Workspace::isolated();
+    let bytes = b"---\nname: renamed\n---\nDo not print.";
+    w.manifest("private skills/original", bytes);
+    let args = ["doctor", "--skills-dir", "private skills"];
+    let result = report(&w, &args, 2);
+    assert_eq!(result["status"], "review");
+    assert_eq!(result["profiles"][0]["boundary"], "custom");
+    assert_eq!(result["warnings"].as_array().unwrap().len(), 2);
+    let text = w.run(&args, 2);
+    assert!(text.contains("directory_mismatch"));
+    assert!(text.contains("invalid_description"));
+    for output in [text, result.to_string()] {
+        assert!(!output.contains("private skills"));
+        assert!(!output.contains("Do not print"));
+    }
+    let dir = w.0.join("private skills/original");
+    assert_eq!(fs::read(dir.join("SKILL.md")).unwrap(), bytes);
+    assert_eq!(fs::read_dir(dir).unwrap().count(), 1);
+}
+
+#[test]
+fn empty_profiles_are_valid_and_all_profiles_are_opt_in() {
+    let w = Workspace::isolated();
+    for command in ["doctor", "list"] {
+        let args = [command, "--agent", "orca", "--agent", "hermes"];
+        let result = report(&w, &args, 0);
+        assert_eq!(result["profiles"][0]["agent"], "orca");
+        assert_eq!(result["profiles"][1]["agent"], "hermes");
+        assert_eq!(result["profiles"].as_array().unwrap().len(), 2);
+        assert_eq!(result["limitations"][0], "orca_shared_only");
+        assert!(w.run(&args, 0).contains("No skills"));
+        let all = report(&w, &[command, "--all"], 0);
+        assert_eq!(all["profiles"].as_array().unwrap().len(), 8);
+    }
+}
+
+#[test]
+fn inventory_options_are_read_only_and_require_unambiguous_profiles() {
+    let w = Workspace::isolated();
+    for command in ["doctor", "list"] {
+        w.run(&[command, "--agent", "codex", "--agent", "codex"], 64);
+        w.run(&[command, "--all", "--agent", "codex"], 64);
+        w.run(&[command, "--skills-dir", "repo", "--all"], 64);
+        w.run(&[command, "--agent", "codex", "--skills-dir", "repo"], 64);
+        w.run(&[command, "--apply"], 64);
+        w.run(&[command, "--candidate", "repo"], 64);
+        w.run(&[command, "--all", "--all"], 64);
+    }
+    w.run(&["explain", "review", "--candidate", "--format"], 64);
+}

@@ -118,6 +118,90 @@ fn personal_skills_go_to_the_isolated_home_only() {
 }
 
 #[test]
+fn running_from_home_preserves_personal_scope() {
+    let w = archived("claude-code", "home", "home/.claude/skills/review");
+    assert_eq!(restore(&w, false, 0)["scope"], "user");
+    assert_eq!(restore(&w, true, 0)["scope"], "user");
+    assert!(w.0.join("home/.agents/skills/review/SKILL.md").is_file());
+    assert!(!w.0.join("new/.agents").exists());
+}
+
+#[test]
+fn a_missing_codex_name_is_reported_without_rewriting_the_skill() {
+    let w = Workspace::isolated();
+    let source = "repo/.claude/skills/review";
+    let bytes = b"---\ndescription: Check releases.\n---\n";
+    w.manifest(source, bytes);
+    fs::create_dir(w.0.join("private")).unwrap();
+    fs::create_dir(w.0.join("new")).unwrap();
+    w.run(
+        &[
+            "backup",
+            "--from",
+            "claude-code",
+            "--cwd",
+            "repo",
+            "--skill",
+            source,
+            "--out",
+            SAVED,
+            "--apply",
+        ],
+        0,
+    );
+    for apply in [false, true] {
+        let result = restore(&w, apply, 0);
+        assert!(result["warnings"].to_string().contains("missing a name"));
+    }
+    for path in [source, DEST] {
+        assert_eq!(fs::read(w.0.join(path).join("SKILL.md")).unwrap(), bytes);
+    }
+}
+
+#[test]
+fn parent_segments_cannot_extend_backup_scope_to_a_sibling() {
+    let w = Workspace::isolated();
+    fs::create_dir(w.0.join("private")).unwrap();
+    w.skill("repo");
+    let args = [
+        "backup",
+        "--from",
+        "codex",
+        "--cwd",
+        "repo/../standalone",
+        "--skill",
+        "repo/.agents/skills/review",
+        "--out",
+        SAVED,
+        "--apply",
+    ];
+    assert!(w.run(&args, 3).contains("outside_scope"));
+    assert!(!w.0.join(SAVED).exists());
+}
+
+#[test]
+fn backup_rejects_a_project_prefix_that_cannot_be_restored() {
+    let w = Workspace::isolated();
+    fs::create_dir(w.0.join("private")).unwrap();
+    w.skill("repo/.github");
+    let mut args = vec![
+        "backup",
+        "--from",
+        "codex",
+        "--cwd",
+        "repo/.github",
+        "--skill",
+        "repo/.github/.agents/skills/review",
+        "--out",
+        SAVED,
+    ];
+    assert!(w.run(&args, 3).contains("invalid_scope"));
+    args.push("--apply");
+    assert!(w.run(&args, 3).contains("invalid_scope"));
+    assert!(!w.0.join(SAVED).exists());
+}
+
+#[test]
 fn never_overwrites_an_existing_directory_or_a_late_conflict() {
     let w = fixture();
     restore(&w, false, 0);

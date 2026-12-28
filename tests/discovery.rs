@@ -42,6 +42,34 @@ fn standalone_folders_do_not_inherit_unrelated_ancestors() {
 }
 
 #[test]
+fn parent_segments_do_not_inherit_a_sibling_repository() {
+    let w = Workspace::isolated();
+    w.skill("repo");
+    let report = w.explain("repo/../standalone", 1);
+    assert!(report.contains("cwd_only"));
+    assert!(!report.contains("repo:/"));
+}
+
+#[test]
+fn parent_segments_do_not_inherit_skills_from_a_departed_subfolder() {
+    let w = Workspace::isolated();
+    w.skill("repo/src");
+    fs::create_dir(w.0.join("repo/docs")).unwrap();
+    w.skill("repo");
+    let report = w.explain("repo/src/../docs", 0);
+    assert!(report.contains("repo:/docs/.agents/skills"));
+    assert!(!report.contains("repo:/src"));
+}
+
+#[cfg(unix)]
+#[test]
+fn parent_segments_do_not_hide_a_linked_ancestor() {
+    let w = Workspace::isolated();
+    link_dir(&w.0.join("repo"), &w.0.join("redirect"));
+    w.explain("redirect/../standalone", 64);
+}
+
+#[test]
 fn user_skills_are_visible_from_a_project_without_creating_local_state() {
     let w = Workspace::isolated();
     w.skill("home");
