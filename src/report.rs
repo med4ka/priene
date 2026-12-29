@@ -8,6 +8,7 @@ use serde::Serialize;
 use crate::{Agent, Checked, Comparison, Report, Row, Warning};
 
 mod inventory;
+mod setup;
 
 #[derive(Serialize)]
 struct Candidate {
@@ -43,6 +44,11 @@ impl NextStep {
 #[derive(Serialize)]
 #[serde(tag = "command", rename_all = "lowercase")]
 enum Details {
+    Setup {
+        version: &'static str,
+        path_status: &'static str,
+        profiles: Vec<setup::Profile>,
+    },
     List {
         profiles: Vec<inventory::Profile>,
         rows: Vec<inventory::Skill>,
@@ -52,7 +58,7 @@ enum Details {
         duplicates: Vec<inventory::Duplicate>,
     },
     Explain {
-        agent: &'static str,
+        agent: String,
         query: String,
         boundary: &'static str,
         scope: &'static [&'static str],
@@ -61,8 +67,8 @@ enum Details {
         candidate: Option<Candidate>,
     },
     Compare {
-        from: &'static str,
-        to: &'static str,
+        from: String,
+        to: String,
         rows: Vec<Row>,
     },
 }
@@ -90,15 +96,35 @@ fn limitations(orca: bool) -> &'static [&'static str] {
     }
 }
 
+fn validate_selection(agents: &[Agent]) -> Result<(), &'static str> {
+    if agents.is_empty()
+        || (agents.len() > 1 && agents.iter().any(|a| matches!(a, Agent::Custom(_))))
+    {
+        return Err("Choose named profiles or one skills directory.");
+    }
+    for (index, agent) in agents.iter().enumerate() {
+        if agents[..index]
+            .iter()
+            .any(|other| other.label() == agent.label())
+        {
+            return Err("Repeated profile.");
+        }
+    }
+    Ok(())
+}
+
 // A user-supplied candidate might be anywhere on disk. Only reveal a relative
 // project hint when its parent is a known skill root under the working folder.
 fn project_hint(agent: &Agent, cwd: &Path, candidate: &Path) -> Option<String> {
     let folder = std::path::absolute(candidate).ok()?;
     let root = folder.parent()?;
-    if !agent.project().iter().any(|suffix| root.ends_with(suffix)) {
-        return None;
-    }
-    let project = root.parent()?.parent()?;
+    let depth = agent
+        .project()
+        .into_iter()
+        .filter(|suffix| root.ends_with(suffix))
+        .map(|suffix| Path::new(suffix).components().count())
+        .max()?;
+    let project = root.ancestors().nth(depth)?;
     let base = std::path::absolute(cwd).ok()?;
     let relative = project.strip_prefix(base).ok()?;
     if relative
@@ -171,11 +197,15 @@ impl Document {
             activation_checked: false,
             limitations: limitations(*agent == Agent::Orca),
             details: Details::Explain {
-                agent: agent.label(),
+                agent: agent.label().to_owned(),
                 query,
                 boundary: report.boundary,
                 scope: if matches!(agent, Agent::Custom(_)) {
                     &["custom"]
+                } else if agent.project().is_empty() {
+                    &["user"]
+                } else if agent.personal().is_empty() {
+                    &["project"]
                 } else {
                     &["project", "user"]
                 },
@@ -215,8 +245,8 @@ impl Document {
             activation_checked: false,
             limitations: limitations(*from == Agent::Orca || *to == Agent::Orca),
             details: Details::Compare {
-                from: from.label(),
-                to: to.label(),
+                from: from.label().to_owned(),
+                to: to.label().to_owned(),
                 rows: result.rows,
             },
             warnings: result.warnings,
@@ -242,6 +272,13 @@ impl Document {
 
     fn text(&self, out: &mut impl Write) -> io::Result<()> {
         match &self.details {
+            Details::Setup {
+                version,
+                path_status,
+                profiles,
+            } => {
+                setup::text(out, self.status, version, path_status, profiles)?;
+            }
             Details::List { profiles, rows } => {
                 inventory::list_text(out, self.status, profiles, rows)?;
             }
@@ -294,7 +331,7 @@ impl Document {
         }
         for warning in &self.warnings {
             write!(out, "  warning ")?;
-            if let Some(side) = warning.side {
+            if let Some(side) = &warning.side {
                 write!(out, "{side} ")?;
             }
             writeln!(out, "{} {}", warning.reason, warning.path)?;

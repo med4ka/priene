@@ -9,10 +9,12 @@ use priene::{Agent, Context};
 
 const USAGE: &str = "Usage:
   priene --version | -V
-  priene list   [--agent AGENT ... | --all | --skills-dir DIR]
-  priene doctor [--agent AGENT ... | --all | --skills-dir DIR]
-  priene explain NAME [--agent AGENT | --skills-dir DIR] [--candidate DIR]
-  priene compare (--from AGENT | --from-dir DIR) (--to AGENT | --to-dir DIR)
+  priene setup  [--agent AGENT ... | --profile FILE ... | --all | --skills-dir DIR]
+  priene list   [--agent AGENT ... | --profile FILE ... | --all | --skills-dir DIR]
+  priene doctor [--agent AGENT ... | --profile FILE ... | --all | --skills-dir DIR]
+  priene explain NAME [--agent AGENT | --profile FILE | --skills-dir DIR] [--candidate DIR]
+  priene compare (--from AGENT | --from-profile FILE | --from-dir DIR)
+                 (--to AGENT | --to-profile FILE | --to-dir DIR)
   priene backup --from AGENT --skill DIR --out NEW_DIR [--apply]
   priene verify BACKUP_DIR [--expect-sha256 HEX] [--format text|json]
   priene passport export [--agent AGENT | --skills-dir DIR] [--out FILE] [--apply]
@@ -20,7 +22,9 @@ const USAGE: &str = "Usage:
   priene passport diff OLD_FILE NEW_FILE [--format text|json]
   priene restore BACKUP_DIR --to codex|claude-code|opencode [--expect-sha256 HEX] [--apply]
   Options: --cwd DIR, --format text|json
-  list and doctor default to codex, claude-code and opencode. Repeat --agent to select profiles.
+  setup defaults to codex. list and doctor default to codex, claude-code and opencode.
+  Combine --agent and --profile to select clients. --all selects built-ins only.
+  Read-only JSON profiles are loaded only from files you explicitly select.
   Agents: codex, claude-code, opencode, antigravity, gemini-cli, github-copilot, hermes, orca";
 
 #[derive(Default)]
@@ -38,24 +42,25 @@ struct Options {
 }
 
 fn profile(value: &OsStr) -> Result<Agent, &'static str> {
-    value
-        .to_str()
-        .and_then(Agent::named)
-        .ok_or("Unknown agent. Supply an explicit skills directory instead.")
+    value.to_str().and_then(Agent::named).ok_or(
+        "Unknown agent. For inspection, supply a profile file or an explicit skills directory.",
+    )
 }
 
 fn options(args: impl Iterator<Item = OsString>, command: &str) -> Result<Options, &'static str> {
-    let inventory = matches!(command, "list" | "doctor");
+    let inventory = matches!(command, "setup" | "list" | "doctor");
     let compare = command == "compare";
     let backup = command == "backup";
     let restore = command == "restore";
     let export = command == "export";
     let single = matches!(command, "explain" | "export" | "check");
     let mut parsed = Options::default();
+    let mut all = false;
     let mut args = args;
     while let Some(flag) = args.next() {
         if inventory && flag == "--all" && parsed.profiles.is_empty() {
             parsed.profiles = Agent::ALL.to_vec();
+            all = true;
             continue;
         }
         if (backup || restore || export) && flag == "--apply" && !parsed.apply {
@@ -91,19 +96,21 @@ fn options(args: impl Iterator<Item = OsString>, command: &str) -> Result<Option
             "--candidate" if command == "explain" && parsed.candidate.is_none() => {
                 parsed.candidate = Some(value.into());
             }
-            "--agent" if inventory => {
-                let agent = profile(&value)?;
-                if matches!(parsed.profiles.first(), Some(Agent::Custom(_)))
-                    || parsed.profiles.contains(&agent)
-                {
-                    return Err("Choose distinct profiles or one skills directory.");
-                }
+            "--agent" | "--profile" if inventory && !all => {
+                let agent = if flag == "--agent" {
+                    profile(&value)?
+                } else {
+                    Agent::from_profile(value.as_ref())?
+                };
                 parsed.profiles.push(agent);
             }
             "--skills-dir" if inventory && parsed.profiles.is_empty() => {
                 parsed.profiles.push(Agent::Custom(value.into()));
             }
             "--agent" if single && parsed.from.is_none() => parsed.from = Some(profile(&value)?),
+            "--profile" if command == "explain" && parsed.from.is_none() => {
+                parsed.from = Some(Agent::from_profile(value.as_ref())?);
+            }
             "--skills-dir" if single && parsed.from.is_none() => {
                 parsed.from = Some(Agent::Custom(value.into()));
             }
@@ -117,11 +124,17 @@ fn options(args: impl Iterator<Item = OsString>, command: &str) -> Result<Option
             "--from-dir" if compare && parsed.from.is_none() => {
                 parsed.from = Some(Agent::Custom(value.into()));
             }
+            "--from-profile" if compare && parsed.from.is_none() => {
+                parsed.from = Some(Agent::from_profile(value.as_ref())?);
+            }
             "--to" if (compare || restore) && parsed.to.is_none() => {
                 parsed.to = Some(profile(&value)?)
             }
             "--to-dir" if compare && parsed.to.is_none() => {
                 parsed.to = Some(Agent::Custom(value.into()));
+            }
+            "--to-profile" if compare && parsed.to.is_none() => {
+                parsed.to = Some(Agent::from_profile(value.as_ref())?);
             }
             _ => return Err("Unsupported or repeated option."),
         }
@@ -169,7 +182,7 @@ fn run() -> Result<u8, &'static str> {
             let name = args.next().ok_or("Missing skill name.")?;
             Some(name.into_string().map_err(|_| "Invalid skill name.")?)
         }
-        "list" | "doctor" | "compare" | "backup" | "export" => None,
+        "setup" | "list" | "doctor" | "compare" | "backup" | "export" => None,
         "verify" | "restore" | "check" | "diff" => {
             while let Some(file) = args.next_if(positional) {
                 files.push(PathBuf::from(file));
@@ -186,7 +199,7 @@ fn run() -> Result<u8, &'static str> {
         }
         _ => {
             return Err(
-                "Expected list, doctor, explain, compare, passport, backup, verify or restore.",
+                "Expected setup, list, doctor, explain, compare, passport, backup, verify or restore.",
             );
         }
     };
@@ -202,16 +215,23 @@ fn run() -> Result<u8, &'static str> {
     };
     let stdout = std::io::stdout().lock();
     let json = opts.json.unwrap_or(false);
-    let written = if matches!(command, "list" | "doctor") {
-        let agents = if opts.profiles.is_empty() {
-            &[Agent::Codex, Agent::Claude, Agent::OpenCode][..]
-        } else {
+    let written = if matches!(command, "setup" | "list" | "doctor") {
+        let agents = if !opts.profiles.is_empty() {
             &opts.profiles
-        };
-        let report = if command == "doctor" {
-            Document::doctor(agents, &context)?
+        } else if command == "setup" {
+            &[Agent::Codex][..]
         } else {
-            Document::list(agents, &context)?
+            &[Agent::Codex, Agent::Claude, Agent::OpenCode][..]
+        };
+        let report = match command {
+            "setup" => Document::setup(
+                agents,
+                &context,
+                env::current_exe().ok().as_deref(),
+                env::var_os("PATH").as_deref(),
+            )?,
+            "doctor" => Document::doctor(agents, &context)?,
+            _ => Document::list(agents, &context)?,
         };
         report.write(stdout, json)
     } else if command == "diff" {

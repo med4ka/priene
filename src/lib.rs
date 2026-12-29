@@ -11,7 +11,7 @@ pub mod report;
 mod resolve;
 pub mod restore;
 
-pub use agents::Agent;
+pub use agents::{Agent, AgentProfile};
 pub use compare::{Comparison, Row, compare};
 pub use resolve::explain_for;
 
@@ -30,7 +30,7 @@ pub struct Checked {
 #[derive(Serialize, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Warning {
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub side: Option<&'static str>,
+    pub side: Option<String>,
     pub path: String,
     pub reason: &'static str,
 }

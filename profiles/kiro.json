@@ -1,0 +1,7 @@
+{
+  "schema_version": 1,
+  "name": "kiro",
+  "project": [".kiro/skills"],
+  "user": [".kiro/skills"],
+  "identity": "name"
+}

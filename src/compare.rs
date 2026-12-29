@@ -153,7 +153,7 @@ pub fn compare(
     to: &Agent,
     context: &Context<'_>,
 ) -> Result<Comparison, &'static str> {
-    if from == to {
+    if from == to || (from.label() == to.label() && !matches!(from, Agent::Custom(_))) {
         return Err("Choose two different agents or directories.");
     }
     let source = discovery::scan(None, from, context)?;
@@ -175,7 +175,7 @@ pub fn compare(
             .collect();
         let status = classify(package, ambiguous, &matches, &target).unwrap_or_else(|reason| {
             consequences.push(Warning {
-                side: Some("comparison"),
+                side: Some("comparison".to_owned()),
                 path: package.label.clone(),
                 reason,
             });
@@ -194,7 +194,7 @@ pub fn compare(
     let mut warnings = Vec::new();
     for (side, report) in [("source", source.report), ("target", target.report)] {
         for mut warning in report.warnings {
-            warning.side = Some(side);
+            warning.side = Some(side.to_owned());
             warnings.push(warning);
         }
     }

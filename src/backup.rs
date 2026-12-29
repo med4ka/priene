@@ -361,7 +361,7 @@ pub struct Outcome {
     mode: &'static str,
     status: &'static str,
     exit_code: u8,
-    agent: &'static str,
+    agent: String,
     scope: Option<String>,
     verified: bool,
     manifest_sha256: Option<String>,
@@ -386,7 +386,7 @@ pub fn backup(
         mode: if apply { "apply" } else { "preview" },
         status: "preview",
         exit_code: 0,
-        agent: agent.label(),
+        agent: agent.label().to_owned(),
         scope: None,
         verified: false,
         manifest_sha256: None,
@@ -397,6 +397,9 @@ pub fn backup(
         next_step: "Review the selected folder and destination before using --apply.",
     };
     let result = (|| {
+        if matches!(agent, Agent::Profile(_)) {
+            return Err("unsupported_source");
+        }
         let source = absolute(skill)?;
         let out = absolute(out)?;
         if !discovery::directory(&source)? {

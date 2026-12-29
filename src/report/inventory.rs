@@ -10,14 +10,14 @@ use crate::{Agent, Checked, Context, Warning, discovery};
 
 #[derive(Serialize)]
 pub(super) struct Profile {
-    agent: &'static str,
+    agent: String,
     boundary: &'static str,
     packages: usize,
     incomplete: bool,
     checked: Vec<Checked>,
 }
 
-type Locations = BTreeMap<&'static str, Vec<String>>;
+type Locations = BTreeMap<String, Vec<String>>;
 
 #[derive(Serialize)]
 pub(super) struct Skill {
@@ -27,7 +27,7 @@ pub(super) struct Skill {
 
 #[derive(Serialize)]
 pub(super) struct Duplicate {
-    agent: &'static str,
+    agent: String,
     name: String,
     paths: Vec<String>,
 }
@@ -59,33 +59,26 @@ impl Survey {
         let mut profiles = Vec::new();
         let mut ids = BTreeMap::<String, Locations>::new();
         let mut warnings = Vec::new();
-        if agents.is_empty()
-            || (agents.len() > 1 && agents.iter().any(|a| matches!(a, Agent::Custom(_))))
-        {
-            return Err("Choose named profiles or one skills directory.");
-        }
-        for (index, agent) in agents.iter().enumerate() {
-            if agents[..index].contains(agent) {
-                return Err("Repeated profile.");
-            }
+        super::validate_selection(agents)?;
+        for agent in agents {
             let scan = discovery::scan(None, agent, context)?;
             let label = agent.label();
             profiles.push(Profile {
-                agent: label,
+                agent: label.to_owned(),
                 boundary: scan.report.boundary,
                 packages: scan.packages.len(),
                 incomplete: scan.report.incomplete,
                 checked: scan.report.checked,
             });
             for mut warning in scan.report.warnings {
-                warning.side = Some(label);
+                warning.side = Some(label.to_owned());
                 warnings.push(warning);
             }
             // A shared directory can have different IDs under different profiles.
             for package in scan.packages {
                 ids.entry(package.id)
                     .or_default()
-                    .entry(label)
+                    .entry(label.to_owned())
                     .or_default()
                     .push(package.label);
             }
@@ -211,7 +204,7 @@ pub(super) fn list_text(
     }
     for row in rows {
         for profile in profiles {
-            let count = row.locations.get(profile.agent).map_or(0, Vec::len);
+            let count = row.locations.get(&profile.agent).map_or(0, Vec::len);
             let cell = match (count, profile.incomplete) {
                 (0, true) => "?".to_owned(),
                 (0, false) => "-".to_owned(),

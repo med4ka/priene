@@ -259,7 +259,7 @@ pub struct Outcome {
     schema_version: u8,
     command: &'static str,
     mode: &'static str,
-    to: Option<&'static str>,
+    to: Option<String>,
     agent: Option<String>,
     manifest_sha256: Option<String>,
     status: &'static str,
@@ -313,7 +313,7 @@ pub fn restore_to_with_digest(
     expected_sha256: Option<&str>,
 ) -> Outcome {
     let mode = if apply { "apply" } else { "preview" };
-    let mut report = Outcome::new("restore", mode, Some(agent.label()));
+    let mut report = Outcome::new("restore", mode, Some(agent.label().to_owned()));
     let result = (|| {
         if !matches!(agent, Agent::Codex | Agent::Claude | Agent::OpenCode) {
             return Err("unsupported_target");
@@ -348,7 +348,7 @@ pub fn restore_to_with_digest(
 }
 
 impl Outcome {
-    fn new(command: &'static str, mode: &'static str, to: Option<&'static str>) -> Self {
+    fn new(command: &'static str, mode: &'static str, to: Option<String>) -> Self {
         Self {
             schema_version: 1,
             command,

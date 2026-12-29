@@ -35,6 +35,9 @@ struct Skill {
 
 impl Passport {
     fn capture(agent: &Agent, context: &Context<'_>) -> Check<Self> {
+        if matches!(agent, Agent::Profile(_)) {
+            return Err("unsupported_profile");
+        }
         let scan = discovery::scan(None, agent, context).map_err(|_| "invalid_root")?;
         if scan.report.incomplete {
             return Err("incomplete_scan");

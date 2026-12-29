@@ -321,9 +321,16 @@ pub(crate) fn scan(
         return Ok(scan.finish());
     }
 
+    let project = agent.project();
+    let personal = agent.personal();
     let cwd = working_directory(context.cwd)
         .map_err(|_| "Expected an existing local working directory without links.")?;
-    let root = boundary(&cwd, &mut scan.report);
+    let root = if project.is_empty() {
+        scan.report.boundary = "user";
+        cwd.clone()
+    } else {
+        boundary(&cwd, &mut scan.report)
+    };
     let scope = if scan.report.boundary == "repo" {
         "repo"
     } else {
@@ -340,9 +347,9 @@ pub(crate) fn scan(
             format!("{scope}:/{path}")
         };
         scan.scope = Scope::Project(relative.components().count());
-        for location in agent.project() {
+        for location in &project {
             // Use the same personal scope as backup when home is the working directory.
-            if Some(dir) == context.home && agent.personal().contains(location) {
+            if Some(dir) == context.home && personal.contains(location) {
                 continue;
             }
             scan.root(dir.join(location), &format!("{prefix}/{location}"));
@@ -353,10 +360,10 @@ pub(crate) fn scan(
     }
     scan.scope = Scope::Personal;
     if let Some(home) = context.home.filter(|dir| !dir.as_os_str().is_empty()) {
-        for location in agent.personal() {
+        for location in personal {
             scan.root(home.join(location), &format!("user:/{location}"));
         }
-    } else {
+    } else if !personal.is_empty() {
         scan.report.skip("user:/", "unknown_home");
     }
     if matches!(agent, Agent::Codex) {
