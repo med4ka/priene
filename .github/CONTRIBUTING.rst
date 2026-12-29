@@ -1,0 +1,90 @@
+Contributing to Priene
+======================
+
+You can help by checking a folder in your agent, adding a JSON profile,
+improving an example or fixing a bug. Start with the smallest change
+someone else can reproduce. English and Indonesian reports are welcome.
+
+Check an agent without writing Rust
+-----------------------------------
+
+1. Use an empty project and a client you already have. Find its documented
+   project skill folder. For example, Cline uses ``.cline/skills``.
+2. Create a folder named ``priene-sample`` under that folder.
+   Save the following text in ``priene-sample/SKILL.md``.
+
+   .. code-block:: text
+
+      ---
+      name: priene-sample
+      description: Check a disposable skill in a local project.
+      ---
+
+      Reply with the words "Sample loaded" when explicitly invoked.
+
+3. Reopen the project and check the client's skill list. Seeing a name in
+   the list is enough for a discovery report. No model call is required.
+4. `Report the result <https://github.com/med4ka/priene/issues/new?template=agent-profile.yml>`_.
+   Include the client version, OS, relative folder and what you saw.
+   Say whether you checked files, the client's list or an actual invocation.
+
+Use synthetic data. Keep home paths, real manifests, private project names,
+backups, tokens and raw diagnostic dumps out of public reports.
+
+Add a profile
+-------------
+
+Fork the repository and create a branch from ``main``. Copy
+``profiles/kiro.json`` to ``profiles/<client-id>.json``. Users opt in
+by passing the profile path to the CLI.
+
+* Use ``schema_version`` 1. Set ``name`` to the file stem, using 1 to 64
+  lowercase ASCII letters, digits and single hyphens between words.
+  Built-in names and ``custom`` are reserved.
+* List project-relative roots in ``project`` and home-relative roots in
+  ``user``. Either list may be omitted. Use 1 to 16 roots in total.
+  Give each root as a relative path of at most 240 UTF-8 bytes with forward
+  slashes. The root contains packages, each with its own ``SKILL.md``.
+* Exclude absolute paths, parent segments, variables, globs, links, reserved
+  filesystem names and overlapping paths in the same scope. Profiles contain
+  no commands. Keep the JSON object within 16 KiB.
+* Use ``"identity": "name"`` for the frontmatter name (the default) or
+  ``"identity": "folder"`` if the client uses the containing folder as its ID.
+* Add a row to the client table under "Inspect another agent" in the README.
+  Link the official documentation and describe any setting or client-specific
+  rule the profile cannot capture. Separate documented behavior from your test.
+
+The development CLI on ``main`` supports profile files. With Rust 1.85 or newer,
+run these checks from the checkout using your own profile and workspace.
+
+.. code-block:: sh
+
+   cargo test --locked --test profiles
+   cargo run --locked -- explain priene-sample --profile profiles/kiro.json --cwd ../sample-project
+
+Check that the expected project path appears. Repeat from an unrelated empty
+project with no matching personal skill. A clean missing result exits with 1.
+If you cannot run Rust locally, describe the client check and let CI run the
+automated tests on your pull request.
+
+Submit a change
+---------------
+
+Open a pull request against ``main`` from your fork. Link the relevant issue
+if there is one, explain what changes for the user and list the checks you
+actually ran. A focused documentation change is welcome on its own.
+
+For Rust changes, add a regression test with disposable folders. Keep commands
+read-only by default. Never execute scripts from a scanned package. Run the
+following checks before submission when available.
+
+.. code-block:: sh
+
+   cargo fmt --check
+   cargo clippy --all-targets --all-features --locked -- -D warnings
+   cargo test --all-targets --locked
+
+See the `README <https://github.com/med4ka/priene#verify-a-release-candidate>`_
+for packaging checks. Browse
+`good first issues <https://github.com/med4ka/priene/labels/good%20first%20issue>`_
+to find a starting point.

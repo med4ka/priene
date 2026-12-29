@@ -2,7 +2,7 @@
 
 Find missing skills and check what to keep when switching coding agents.
 
-[Download v0.1.0 (pre-release)](https://github.com/med4ka/priene/releases/tag/v0.1.0) · [Rust source](src) · [Agent skill](skills/priene) · [MIT license](LICENSE)
+[Download v0.1.0 (pre-release)](https://github.com/med4ka/priene/releases/tag/v0.1.0) · [Rust source](src) · [Agent skill](skills/priene) · [Contribute](#contributing) · [MIT license](LICENSE)
 
 [Install the skill](#install-the-skill) for [Claude Code](#claude-code), [OpenCode](#opencode), [Codex](#codex), [Gemini CLI](#gemini-cli) or [GitHub Copilot](#github-copilot). You can ask questions in your own language without installing Rust.
 
@@ -10,6 +10,7 @@ The optional **Rust CLI** works locally and never runs package scripts. [Install
 
 | Question | Command |
 | --- | --- |
+| Can my terminal find Priene and can my agent see its skill? | [`priene setup`](#check-your-setup) on `main` |
 | Which agents can find a copy on disk? | [`priene list`](#find-skills-from-the-terminal) |
 | Which IDs appear twice or have metadata problems? | [`priene doctor`](#find-skills-from-the-terminal) |
 | Why is one skill missing? | [`priene explain`](#check-one-skill) |
@@ -17,6 +18,8 @@ The optional **Rust CLI** works locally and never runs package scripts. [Install
 | What changed since I last checked? | [`priene passport`](#track-changes-with-a-skill-passport) |
 | How do I move a skill to Codex, Claude Code or OpenCode? | [`priene backup`](#back-up-one-skill) and [`priene restore`](#restore-a-backup) |
 | Did my backup survive a transfer? | [`priene verify`](#verify-a-backup) |
+
+**Using a different agent?** Try [a JSON profile](#inspect-another-agent) for Kiro, Cline or your own client. Profiles and `setup` require the development CLI on `main`. For the published ZIPs, follow the [v0.1.0 guide](https://github.com/med4ka/priene/blob/v0.1.0/README.md).
 
 ## Use Priene in a coding agent
 
@@ -142,7 +145,14 @@ Run the line for the agent you installed. A `found` result confirms a local file
 
 The Rust crate lives at the repository root. [Cargo.toml](Cargo.toml) defines the package, [src/main.rs](src/main.rs) handles terminal commands and [src/lib.rs](src/lib.rs) exposes the library. [src/passport.rs](src/passport.rs) handles inventory snapshots and comparisons.
 
-With [Rust and Cargo](https://rustup.rs/) 1.85 or newer, install the tagged pre-release directly from GitHub.
+With [Rust and Cargo](https://rustup.rs/) 1.85 or newer, choose one version. For `setup` and custom profiles, build the development CLI from `main`.
+
+```sh
+cargo install --locked --git https://github.com/med4ka/priene.git --branch main priene
+priene --version
+```
+
+For the tagged pre-release, use the following command.
 
 ```sh
 cargo install --locked --git https://github.com/med4ka/priene.git --tag v0.1.0 priene
@@ -198,6 +208,58 @@ fi &&
 ```
 
 Expect `priene 0.1.0`. Move the executable into a trusted personal bin directory on your PATH, outside the project being inspected. Open a new terminal and run `priene --help`. To remove the portable CLI, delete that executable. Your skill folders and backups stay in place.
+
+## Check your setup
+
+The agent skill and the Rust CLI are installed separately. If your agent loads the skill but the terminal cannot find Priene, run this check from a trusted checkout of `main`. It works even when Priene is missing from PATH.
+
+```sh
+cargo run --locked -- setup --agent codex
+```
+
+With the development CLI installed, use `priene setup` for Codex or select the clients you use.
+
+```sh
+priene setup --agent claude-code --agent opencode
+priene setup --skills-dir ./skills --format json
+```
+
+The CLI compares the first native `priene` executable on PATH with the running file. `current` means they match. `other` means another copy comes first, which is common with `cargo run`. `not_found` means no matching executable was seen. `unverified` means a relative, linked or inaccessible location blocked the check. Shell aliases and wrappers can affect what actually runs.
+
+Each profile reports a separate skill result. `found` means one package matched. With `multiple`, inspect both copies. With `not_found`, check the search folders. With `incomplete`, resolve the reported gaps before installing another copy. The check never starts a client, edits PATH or runs another executable.
+
+## Inspect another agent
+
+For one folder, use `priene list --skills-dir PATH` with the directory containing the skill packages. For multiple roots, use the development CLI with a local JSON file. Cargo installs the executable separately from the [example profiles](profiles) in this checkout.
+
+```sh
+priene list --agent codex --profile profiles/kiro.json --profile profiles/cline.json
+priene doctor --profile profiles/cline.json
+priene explain review --profile profiles/kiro.json
+priene compare --from-profile profiles/kiro.json --to codex
+priene compare --from claude-code --to-profile profiles/cline.json
+```
+
+| Local client | Project root | Personal root |
+| --- | --- | --- |
+| [Kiro](https://kiro.dev/docs/skills/) · [profile](profiles/kiro.json) | `.kiro/skills` | `~/.kiro/skills` |
+| [Cline](https://docs.cline.bot/customization/skills) · [profile](profiles/cline.json) | `.cline/skills` | `~/.cline/skills` |
+
+To try your own client, save a file such as `my-agent.json` outside the skill folders. Replace the example roots with the locations documented by your agent.
+
+```json
+{
+  "schema_version": 1,
+  "name": "my-agent",
+  "project": [".my-agent/skills", ".agents/skills"],
+  "user": [".config/my-agent/skills"],
+  "identity": "name"
+}
+```
+
+Run `priene setup --profile my-agent.json --cwd "./my project"`. Profile filenames resolve from the terminal's working directory. Priene checks project roots from `--cwd` up to the nearest Git root. Personal roots are relative to your home. Omit either list if the client only uses one scope. `name` reads the manifest ID and `folder` uses the package directory name.
+
+Review profiles before selecting them. Priene never auto-loads profiles, and `--all` covers only the eight built-ins. A profile describes where to look for local `SKILL.md` files. It cannot verify activation, grant write access or change a client's settings. Profiles work with `setup`, `list`, `doctor`, `explain` and `compare`. See [profile requirements and tests](.github/CONTRIBUTING.rst) to share one.
 
 ## Find skills from the terminal
 
@@ -378,6 +440,7 @@ Capture stdout even on a nonzero exit. A completed check writes one JSON object 
 
 | Command | Status by exit code | Fields to inspect |
 | --- | --- | --- |
+| `setup` | 0 `ready`, 2 `review`, 3 `incomplete` | `version`, `path_status` and each profile's `status`, `checked` and `matches` |
 | `list` | 0 `complete`, 3 `incomplete` | `profiles` and `rows` with each ID's `name` and `locations` grouped by profile |
 | `doctor` | 0 `clear`, 2 `review`, 3 `incomplete` | `profiles`, `warnings` and `duplicates` with `agent`, `name` and `paths` |
 | `explain` | 0 `found`, 1 `not_found`, 2 `multiple`, 3 `incomplete` | `agent`, `query`, `boundary`, `scope`, `checked`, `matches` and `candidate` |
@@ -452,6 +515,12 @@ Run `python -B tests/baseline.py` from this repository with Python 3.10 or later
 - Vercel Skills checks require Node.js and `PRIENE_SKILLS_CLI` set to the absolute path of the installed package's `bin/cli.mjs`.
 
 Missing clients produce skipped tests. The filesystem tests use Python's copy operations to illustrate what a complete transfer must preserve.
+
+## Contributing
+
+Try a disposable skill in your client and [report which folder worked](https://github.com/med4ka/priene/issues/new?template=agent-profile.yml). Include the client version and operating system. Keep real skill contents, absolute paths and credentials private.
+
+You can [contribute a JSON profile](.github/CONTRIBUTING.rst) without writing Rust. For a small first task, see [good first issues](https://github.com/med4ka/priene/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22good%20first%20issue%22). If a command behaves unexpectedly, [file a bug](https://github.com/med4ka/priene/issues/new?template=bug.yml) with a minimal example.
 
 ## License
 

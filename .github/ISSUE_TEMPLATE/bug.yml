@@ -1,0 +1,37 @@
+name: Report a bug
+description: Help reproduce an unexpected result using a disposable project.
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This is a public issue. Replace private names and use a synthetic skill.
+        Do not attach backups, passports, secrets, absolute paths or private instructions.
+  - type: input
+    id: environment
+    attributes:
+      label: Priene version, client and operating system
+      description: Use priene --version if the CLI is installed. For the standalone skill, describe how you installed it.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      description: Include the relative folder layout, command or prompt and working directory.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected result
+    validations:
+      required: true
+  - type: textarea
+    id: observed
+    attributes:
+      label: Actual result
+      description: Include the exit code and a short, redacted symptom if available.
+    validations:
+      required: true

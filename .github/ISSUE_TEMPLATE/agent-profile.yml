@@ -1,0 +1,43 @@
+name: Report an agent skill location
+description: Share a tested folder or suggest an agent profile. No Rust experience required.
+title: "[Profile] "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use an empty project and the [sample skill](https://github.com/med4ka/priene/blob/main/.github/CONTRIBUTING.rst).
+        Only share relative paths. Omit credentials, private skills, home paths and raw logs.
+  - type: input
+    id: client
+    attributes:
+      label: Agent, version and operating system
+      placeholder: Cline, version number, Windows 11
+    validations:
+      required: true
+  - type: textarea
+    id: locations
+    attributes:
+      label: Skill folders
+      description: Label each location as project or personal. Use ~ for the home folder.
+      placeholder: Project .cline/skills/priene-sample/SKILL.md
+    validations:
+      required: true
+  - type: dropdown
+    id: evidence
+    attributes:
+      label: What did you check?
+      options:
+        - Official documentation only
+        - Files on disk
+        - Agent skill list
+        - Successful skill invocation
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: What happened?
+      description: Describe the steps, what the client showed and any settings that mattered. Include a documentation link if available.
+    validations:
+      required: true
