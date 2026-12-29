@@ -147,12 +147,7 @@ fn destination(path: &Path, agent: &Agent, context: &Context<'_>) -> Check<()> {
     {
         return Err("unsafe_destination");
     }
-    backup::outside_skill_roots(path, context)?;
-    for dir in parent.ancestors() {
-        if backup::exists(&dir.join("SKILL.md"))? {
-            return Err("unsafe_destination");
-        }
-    }
+    backup::validate_export_location(path, context)?;
     if let Agent::Custom(root) = agent {
         let root = fs::canonicalize(root).map_err(io_error)?;
         if fs::canonicalize(parent)
@@ -326,6 +321,11 @@ impl Outcome {
                 writeln!(
                     out,
                     "Run priene doctor with the same profile before retrying."
+                )?;
+            } else if reason == "unsafe_destination" {
+                writeln!(
+                    out,
+                    "Use --out with a new file in a private folder outside Git working trees and skill folders."
                 )?;
             }
         } else {

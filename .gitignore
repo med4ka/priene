@@ -4,7 +4,17 @@
 !skills/priene/SKILL.md
 
 /target/
+
+# Private exports and temporary files left after an interrupted operation.
+/private/
 priene-passport.json
+.priene-*
+
+# Portable CLI and release downloads used in the README examples.
+/priene-bin/
+/priene-v*.zip
+/priene-v*.zip.sha256
+
 __pycache__/
 *.py[cod]
 .venv/

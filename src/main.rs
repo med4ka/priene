@@ -25,6 +25,7 @@ const USAGE: &str = "Usage:
   setup defaults to codex. list and doctor default to codex, claude-code and opencode.
   Combine --agent and --profile to select clients. --all selects built-ins only.
   Read-only JSON profiles are loaded only from files you explicitly select.
+  Save passports and backups outside Git working trees and skill folders.
   Agents: codex, claude-code, opencode, antigravity, gemini-cli, github-copilot, hermes, orca";
 
 #[derive(Default)]

@@ -33,6 +33,62 @@ fn save(w: &Workspace) -> Value {
 }
 
 #[test]
+fn export_rejects_git_destinations_even_when_ignored_or_in_a_linked_worktree() {
+    let w = Workspace::isolated();
+    w.skill("repo");
+    fs::write(w.0.join("repo/.gitignore"), "/private/\n").unwrap();
+    fs::create_dir(w.0.join("repo/private")).unwrap();
+    fs::write(w.0.join("standalone/.git"), "gitdir: elsewhere\n").unwrap();
+    fs::create_dir_all(w.0.join("standalone/sub/private")).unwrap();
+
+    for out in [
+        "repo/inventory.json",
+        "repo/private/before.json",
+        "standalone/sub/private/after.json",
+    ] {
+        let mut args = vec!["export", "--cwd", "repo", "--out", out];
+        for mode in ["preview", "apply"] {
+            if mode == "apply" {
+                args.push("--apply");
+            }
+            let response = run(&w, &args, 3);
+            assert_eq!(response["mode"], mode);
+            assert_eq!(response["reason"], "unsafe_destination");
+            assert_eq!(response["packages"], 0);
+            assert!(!w.0.join(out).exists());
+        }
+    }
+    for dir in ["repo/private", "standalone/sub/private"] {
+        assert_eq!(fs::read_dir(w.0.join(dir)).unwrap().count(), 0);
+    }
+}
+
+#[test]
+fn default_export_checks_the_process_directory_and_explains_how_to_retry() {
+    let w = Workspace::isolated();
+    fs::create_dir(w.0.join(".git")).unwrap();
+    let text = w.run(&["passport", "export", "--cwd", "repo", "--apply"], 3);
+    assert!(text.contains("unsafe_destination"));
+    assert!(text.contains("--out") && text.contains("outside Git"));
+    assert!(!w.0.join(DEFAULT).exists());
+}
+
+#[test]
+fn old_passports_in_a_checkout_remain_readable_and_never_get_overwritten() {
+    let w = Workspace::isolated();
+    w.skill("repo");
+    save(&w);
+    let old = "repo/src/previous.json";
+    let original = fs::read(w.0.join(DEFAULT)).unwrap();
+    fs::write(w.0.join(old), &original).unwrap();
+    run(&w, &["check", old, "--cwd", "repo"], 0);
+    run(&w, &["diff", old, DEFAULT], 0);
+    let result = run(&w, &["export", "--out", old, "--apply"], 2);
+    assert_eq!(result["reason"], "destination_exists");
+    assert_eq!(fs::read(w.0.join(old)).unwrap(), original);
+}
+
+#[test]
 fn preview_is_read_only_and_snapshots_are_private_deterministic_and_exclusive() {
     let w = Workspace::isolated();
     w.skill("repo");

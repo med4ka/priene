@@ -346,7 +346,9 @@ A comparison reads local package files including hidden files. It skips links, a
 
 ## Track changes with a Skill Passport
 
-A passport records one profile's inventory in a portable JSON file. Before a move, preview the export and choose a new file in an existing private directory outside skill folders. Skill IDs and digests can reveal what you use.
+A passport records one profile's inventory in a portable JSON file. Skill IDs and digests can reveal what you use. Choose a new file in an existing private folder **outside Git working trees and skill folders**.
+
+In this example, `old`, `new` and `private` are sibling directories. Run the commands from their parent, outside any repository. Start with a preview.
 
 ```sh
 priene passport export --agent claude-code --cwd ./old --out ./private/before.json
@@ -359,13 +361,15 @@ priene passport export --agent claude-code --cwd ./old --out ./private/before.js
 priene passport check ./private/before.json --agent codex --cwd ./new
 ```
 
-Both commands default to `codex` and `priene-passport.json`. Select the same profile to check for local edits, a different profile to check a move, or `--skills-dir DIR` for one custom collection. Client IDs can differ across profiles. If you already saved two passports, compare them without scanning live folders.
+Both commands default to `codex` and `priene-passport.json`. The shell's working directory determines where relative file paths resolve. `--cwd` selects the project to scan. If your terminal is inside a checkout, pass an absolute path outside it with `--out`. Output paths cannot contain `..` segments.
+
+The development CLI on `main` checks each parent directory for a `.git` file or directory. If it finds one, both preview and save return `unsafe_destination` (exit 3), even for ignored paths. Choose a private folder outside the checkout and preview again. The v0.1.0 release lacks this check. Existing passports remain readable with `check` and `diff`.
+
+Select the same profile to check for local edits, a different profile to check a move, or `--skills-dir DIR` for one custom collection. Client IDs can differ across profiles. If you already saved two passports, compare them without scanning live folders.
 
 ```sh
 priene passport diff ./private/before.json ./private/after.json
 ```
-
-Keep passports outside version control. Use absolute paths for output files outside your working directory. Parent segments (`..`) are rejected in output paths.
 
 Entries are sorted by ID and include scope (`project`, `user` or `custom`) and a SHA-256 digest of relative file names and bytes, including hidden files. For project packages the passport records the depth below the project root. Moving a skill into a subproject can change its visibility. A move between folders at the same depth with an identical ID and contents is invisible. The passport omits paths, source URLs, timestamps, permission bits and file contents. It cannot recover files or establish authenticity. Keep a [backup](#back-up-one-skill) for recovery.
 

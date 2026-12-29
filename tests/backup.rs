@@ -175,6 +175,13 @@ fn existing_destinations_and_unrelated_packages_are_untouched() {
 fn rejects_overlap_repositories_skill_roots_and_nonportable_names() {
     let w = workspace();
     w.skill("home");
+    for client in [".kiro", ".cline", ".junie"] {
+        let root = format!("home/{client}/skills");
+        fs::create_dir_all(w.0.join(&root)).unwrap();
+        let result = apply(&w, SKILL, &format!("{root}/save"), 3);
+        assert_eq!(result["reason"], "unsafe_destination");
+        assert_eq!(fs::read_dir(w.0.join(root)).unwrap().count(), 0);
+    }
     for dest in [
         "repo/save",
         "repo/.agents/skills/review/save",

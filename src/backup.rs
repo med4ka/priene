@@ -164,7 +164,13 @@ fn destination(path: &Path, source: &Path, context: &Context<'_>) -> Check<()> {
     if parent_key.starts_with(source_key) {
         return Err("overlap");
     }
-    for dir in parent.ancestors() {
+    validate_export_location(path, context)
+}
+
+/// Keep backups and passports outside working trees and skill packages.
+/// Linked worktrees use a `.git` file, so any marker is enough to stop the export.
+pub(crate) fn validate_export_location(path: &Path, context: &Context<'_>) -> Check<()> {
+    for dir in path.ancestors().skip(1) {
         if exists(&dir.join(".git"))? || exists(&dir.join("SKILL.md"))? {
             return Err("unsafe_destination");
         }
@@ -197,6 +203,9 @@ pub(crate) fn outside_skill_roots(path: &Path, context: &Context<'_>) -> Check<(
                 ".copilot",
                 ".hermes",
                 ".codex",
+                ".kiro",
+                ".cline",
+                ".junie",
             ]
             .iter()
             .any(|s| key.eq_ignore_ascii_case(s))
