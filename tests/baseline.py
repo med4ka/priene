@@ -46,6 +46,22 @@ def profile(home):
     return env
 
 
+def fixture_skills(skills, cwd, home):
+    """Exclude external user installs from discovery tests and pilot reports."""
+    rows = []
+    for skill in skills:
+        name, scope = skill["name"], skill["scope"]
+        if name != "priene" and not name.startswith("priene-"):
+            continue
+        path = Path(skill["path"])
+        # On Windows, Codex can still read the real user's skills when HOME
+        # points to a temporary profile. Keep scope errors inside the fixtures visible.
+        if scope == "user" and not (path.is_relative_to(home) or path.is_relative_to(cwd)):
+            continue
+        rows.append((name, scope, path))
+    return rows
+
+
 def codex_skills(cwd, env):
     """Request metadata over stdio without starting an agent turn or sending prompts."""
     with subprocess.Popen(
@@ -75,8 +91,7 @@ def codex_skills(cwd, env):
             listing = result["data"][0]
             if listing.get("errors"):
                 raise RuntimeError("Codex reported a skill discovery error")
-            return [(s["name"], s["scope"], Path(s["path"])) for s in listing["skills"]
-                    if s["name"].startswith("priene-") or s["name"] == "priene"]
+            return fixture_skills(listing["skills"], cwd, Path(env["HOME"]))
         finally:
             client.stdin.close()
             try:
@@ -121,6 +136,19 @@ class Baseline(unittest.TestCase):
         self.assertTrue(self.personal.is_relative_to(self.root))
         self.assertFalse((self.home / ".agents/skills/priene-release").exists())
 
+    def test_external_install_cannot_supply_a_pilot_match(self):
+        external = self.root / "other user" / ".agents/skills/priene-review/SKILL.md"
+        entries = [
+            {"name": "priene-review", "scope": "user", "path": str(external)},
+            {"name": "priene-review", "scope": "user", "path": str(self.personal / "SKILL.md")},
+            {"name": "priene-review", "scope": "repo", "path": str(self.local / "SKILL.md")},
+        ]
+        self.assertEqual(fixture_skills(entries[:1], self.repo, self.home), [])
+        self.assertEqual(fixture_skills(entries, self.repo, self.home), [
+            ("priene-review", "user", self.personal / "SKILL.md"),
+            ("priene-review", "repo", self.local / "SKILL.md"),
+        ])
+
     @unittest.skipUnless(CODEX, "Codex CLI unavailable")
     def test_standalone_skill_in_an_empty_project(self):
         temp = tempfile.TemporaryDirectory(prefix="priene skill only ")
@@ -131,22 +159,15 @@ class Baseline(unittest.TestCase):
         project = root / "project"
         (project / ".git").mkdir(parents=True)
 
-        def local_skills():
-            # Windows can expose the real user's skills despite a temporary HOME.
-            # Keep every repo entry and every skill inside the disposable profile.
-            return [(name, scope, path) for name, scope, path in codex_skills(project, env)
-                    if scope != "user" or path.is_relative_to(root)]
-
-        self.assertEqual(local_skills(), [])
+        self.assertEqual(codex_skills(project, env), [])
         installed = project / ".agents/skills/priene"
         shutil.copytree(PACKAGE, installed)
-        self.assertEqual(local_skills(), [("priene", "repo", installed / "SKILL.md")])
+        self.assertEqual(codex_skills(project, env), [("priene", "repo", installed / "SKILL.md")])
         self.assertEqual(contents(PACKAGE), contents(installed))
 
     @unittest.skipUnless(CODEX, "Codex CLI unavailable")
     def test_codex_discovery(self):
         user = fixture(self.home, "CODEX_HOME", "priene-review")
-        # On Windows, Codex can resolve its user directory independently of HOME.
         fixture(self.home, ".agents", "priene-home-control")
         shutil.copytree(PACKAGE, self.repo / ".agents/skills/priene")
         before = contents(self.repo)
