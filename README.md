@@ -605,7 +605,21 @@ The measurement script installs one executable in a temporary profile with an em
 
 `SAMPLES` contains elapsed milliseconds and peak bytes per comparison. `BENCH` contains the executable size and digest, timing and peak memory for each operation. Machine-specific results are evidence for that run. The initial goals are a binary of at most 10 MiB, warm p95 of at most 500 ms and peak memory of at most 64 MiB.
 
-The pilot script prints six synthetic reports. Use `python -B tests/pilot_cases.py --codex` with an installed Codex CLI to capture the corresponding client listings without starting a model session.
+### Check a pilot build
+
+By default, `python -B tests/pilot_cases.py` uses the Priene executable in `target/release`. To test a downloaded build, [verify and extract the CLI ZIP](#use-a-portable-cli) first. Pass the trusted executable to the pilot script. A local Rust build is optional for this check.
+
+```powershell
+python -B tests/pilot_cases.py --binary ".\priene-bin\priene.exe"
+```
+
+```sh
+python3 -B tests/pilot_cases.py --binary "./priene-bin/priene"
+```
+
+The script copies the selected executable once, runs six synthetic cases in separate temporary profiles and prints the reports after all six succeed. An invalid path stops the run. The script executes the supplied program with your permissions, so only use a build you trust.
+
+Run `python -B tests/pilot_cases.py --codex` separately with an installed Codex CLI to capture the corresponding client listings without starting a model session.
 
 ## Reproduce the discovery checks
 
