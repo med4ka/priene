@@ -263,6 +263,9 @@ priene compare --from claude-code --to-profile profiles/cline.json
 | --- | --- | --- |
 | [Kiro](https://kiro.dev/docs/skills/) · [profile](profiles/kiro.json) | `.kiro/skills` | `~/.kiro/skills` |
 | [Cline](https://docs.cline.bot/customization/skills) · [profile](profiles/cline.json) | `.cline/skills` | `~/.cline/skills` |
+| [Junie CLI](https://junie.jetbrains.com/docs/agent-skills.html) · [profile](profiles/junie.json) | `.junie/skills`, `.agents/skills` | `~/.junie/skills`, `~/.agents/skills` |
+
+Junie project trust and disabled default locations can affect what Junie actually loads; this profile checks local files only.
 
 To try your own client, save a file such as `my-agent.json` outside the skill folders. Replace the example roots with the locations documented by your agent.
 
