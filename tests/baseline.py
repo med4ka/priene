@@ -38,6 +38,9 @@ def profile(home):
     ) if key in os.environ}
     env.update(HOME=str(home), USERPROFILE=str(home), DO_NOT_TRACK="1",
                DISABLE_TELEMETRY="1", NODE_DISABLE_COMPILE_CACHE="1")
+    # A background plugin lookup can outlive Codex and keep its temporary
+    # profile locked on Windows. Discovery fixtures need only local Git files.
+    env["GIT_ALLOW_PROTOCOL"] = "file"
     for key in ("CODEX_HOME", "APPDATA", "LOCALAPPDATA", "XDG_DATA_HOME",
                 "XDG_CONFIG_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME", "TEMP", "TMP"):
         location = home / key

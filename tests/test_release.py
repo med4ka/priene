@@ -4,6 +4,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
+import pilot_cases
 import release_check as checks
 
 
@@ -41,6 +42,13 @@ class ReleaseProtocol(unittest.TestCase):
             self.assertEqual(Path(env["HOME"]), root / "home")
             self.assertNotIn("GITHUB_TOKEN", env)
             self.assertNotIn("CARGO_HOME", env)
+
+    def test_pilot_clients_allow_only_local_git_transports(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            _, env, _, _ = pilot_cases.prepare(root, 2, 1)
+            self.assertEqual(Path(env["CODEX_HOME"]), root / "home" / "CODEX_HOME")
+            self.assertEqual(env.get("GIT_ALLOW_PROTOCOL"), "file")
 
 
 if __name__ == "__main__":
