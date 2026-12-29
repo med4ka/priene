@@ -1,0 +1,7 @@
+{
+  "schema_version": 1,
+  "name": "junie",
+  "project": [".junie/skills", ".agents/skills"],
+  "user": [".junie/skills", ".agents/skills"],
+  "identity": "name"
+}
