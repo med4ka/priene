@@ -122,7 +122,7 @@ class Baseline(unittest.TestCase):
         self.assertFalse((self.home / ".agents/skills/priene-release").exists())
 
     @unittest.skipUnless(CODEX, "Codex CLI unavailable")
-    def test_standalone_skill_in_an_empty_profile(self):
+    def test_standalone_skill_in_an_empty_project(self):
         temp = tempfile.TemporaryDirectory(prefix="priene skill only ")
         self.addCleanup(cleanup_profile, temp)
         root = Path(temp.name).resolve()
@@ -130,10 +130,17 @@ class Baseline(unittest.TestCase):
         env["PATH"] = ""
         project = root / "project"
         (project / ".git").mkdir(parents=True)
-        self.assertEqual(codex_skills(project, env), [])
+
+        def local_skills():
+            # Windows can expose the real user's skills despite a temporary HOME.
+            # Keep every repo entry and every skill inside the disposable profile.
+            return [(name, scope, path) for name, scope, path in codex_skills(project, env)
+                    if scope != "user" or path.is_relative_to(root)]
+
+        self.assertEqual(local_skills(), [])
         installed = project / ".agents/skills/priene"
         shutil.copytree(PACKAGE, installed)
-        self.assertIn(("priene", "repo", installed / "SKILL.md"), codex_skills(project, env))
+        self.assertEqual(local_skills(), [("priene", "repo", installed / "SKILL.md")])
         self.assertEqual(contents(PACKAGE), contents(installed))
 
     @unittest.skipUnless(CODEX, "Codex CLI unavailable")
