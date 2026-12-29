@@ -1,12 +1,31 @@
-# Priene
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/priene-dark.svg">
+    <img src="assets/priene.svg" width="96" height="96" alt="">
+  </picture>
+  <br>
+  Priene
+</h1>
 
-Find missing skills and check what to keep when switching coding agents.
+<p align="center">Find missing skills and keep your local edits when you switch coding agents.</p>
 
-[Download v0.1.0 (pre-release)](https://github.com/med4ka/priene/releases/tag/v0.1.0) · [Rust source](src) · [Agent skill](skills/priene) · [Contribute](#contributing) · [MIT license](LICENSE)
+<p align="center">
+  <a href="#install-the-skill">Install the skill</a> ·
+  <a href="https://github.com/med4ka/priene/releases/tag/v0.1.0">Download v0.1.0 (pre-release)</a> ·
+  <a href="#build-the-rust-cli">Build the CLI</a> ·
+  <a href="#contributing">Contribute</a> ·
+  <a href="LICENSE">MIT license</a>
+</p>
 
-[Install the skill](#install-the-skill) for [Claude Code](#claude-code), [OpenCode](#opencode), [Codex](#codex), [Gemini CLI](#gemini-cli) or [GitHub Copilot](#github-copilot). You can ask questions in your own language without installing Rust.
+Install the [agent skill](skills/priene) for [Claude Code](#claude-code), [OpenCode](#opencode), [Codex](#codex), [Gemini CLI](#gemini-cli) or [GitHub Copilot](#github-copilot). You can ask in your own language without installing Rust.
 
-The optional **Rust CLI** works locally and never runs package scripts. [Install with Cargo](#build-the-rust-cli) or [verify a portable ZIP](#use-a-portable-cli). Start with the question you want to answer.
+> I switched from Claude Code to Codex. Why is my `release-notes` skill missing? Check both locations without changing any files.
+
+Priene checks project and personal folders. For example, it can show that `release-notes` is still in `.claude/skills/` while Codex looks in `.agents/skills/` for project skills.
+
+## CLI at a glance
+
+The optional [Rust CLI](src) works locally and never runs package scripts. [Install with Cargo](#build-the-rust-cli) or [verify a portable ZIP](#use-a-portable-cli).
 
 | Question | Command |
 | --- | --- |
