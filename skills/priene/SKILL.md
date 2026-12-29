@@ -20,6 +20,8 @@ Use only an installed Priene executable whose location and provenance the user t
 
 For installation questions, distinguish the agent skill from the optional CLI. Check the trusted executable's `--help` before using `setup` or profile files. Version 0.1.0 lacks both. With an older CLI, use `explain priene` or an explicit skills directory. Without a trusted CLI, inspect the selected folders manually.
 
+When an agent loads instructions on demand through Agensi, a local scan may find no Priene file. Explain that the scan covers local packages only. Check the client's connection separately and never treat a missing local file as proof that remote access failed.
+
 ```text
 priene setup --agent codex --cwd PROJECT --format json
 priene list --agent codex --agent claude-code --cwd PROJECT --format json
@@ -106,8 +108,9 @@ State which locations you actually checked and which were unavailable. Inspect r
 | Orca | Check the selected agent and shared `.agents/skills` | Check the selected agent and shared `~/.agents/skills` |
 | Kiro (local) | `.kiro/skills` | `~/.kiro/skills` |
 | Cline | `.cline/skills` | `~/.cline/skills` |
+| Junie CLI | `.junie/skills` and `.agents/skills` in a trusted project | `~/.junie/skills` and `~/.agents/skills` |
 
-For another client, use its documented or user-provided skills directory. Never invent a folder from the product name. In Orca, identify the agent running the session before predicting visibility. A shared folder alone cannot establish what the host loaded.
+Junie CLI can disable default skill locations. For another client, use its documented or user-provided skills directory. Never invent a folder from the product name. In Orca, identify the agent running the session before predicting visibility. A shared folder alone cannot establish what the host loaded.
 
 Distinguish default paths from observed client behavior. Note any custom configuration, disabled locations, plugin sources or unsupported versions that limit confidence. Outside a repository, start with the working folder and personal roots. Inspect an explicitly supplied candidate separately. Its existence alone does not put it in scope.
 

@@ -358,6 +358,10 @@ fn bundled_profiles_have_unique_names_matching_the_file_stem() {
         let name = result["profiles"][0]["agent"].as_str().unwrap();
         assert_eq!(Some(name), path.file_stem().unwrap().to_str());
         assert!(names.insert(name.to_owned()));
+        assert!(
+            include_str!("../README.md").contains(&format!("(profiles/{name}.json)")),
+            "Link profiles/{name}.json from the README"
+        );
         assert_eq!(result["rows"], json!([]));
     }
     assert!(names.contains("kiro") && names.contains("cline"));
@@ -391,6 +395,44 @@ fn bundled_profiles_cover_documented_project_and_user_roots() {
                 format!("user:/.{name}/skills/review/SKILL.md")
             ])
         );
+    }
+}
+
+#[test]
+fn junie_and_codex_share_only_the_agents_root_in_each_scope() {
+    let profile = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("profiles/junie.json");
+    for (base, scope) in [("repo", "repo"), ("home", "user")] {
+        let w = Workspace::isolated();
+        w.skill(base);
+        w.manifest(
+            &format!("{base}/.junie/skills/publish"),
+            b"---\nname: publish\ndescription: Prepare a release.\n---\n",
+        );
+        let result = report(
+            &w,
+            &[
+                "compare",
+                "--from-profile",
+                profile.to_str().unwrap(),
+                "--to",
+                "codex",
+                "--cwd",
+                "repo",
+            ],
+            0,
+        );
+        let rows = result["rows"].as_array().unwrap();
+        assert_eq!(rows.len(), 2);
+        for (path, status) in [
+            (".agents/skills/review", "shared"),
+            (".junie/skills/publish", "source_only"),
+        ] {
+            let source = format!("{scope}:/{path}");
+            assert!(
+                rows.iter()
+                    .any(|row| row["source"] == source && row["status"] == status)
+            );
+        }
     }
 }
 

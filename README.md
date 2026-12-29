@@ -38,11 +38,15 @@ The optional [Rust CLI](src) works locally and never runs package scripts. [Inst
 | How do I move a skill to Codex, Claude Code or OpenCode? | [`priene backup`](#back-up-one-skill) and [`priene restore`](#restore-a-backup) |
 | Did my backup survive a transfer? | [`priene verify`](#verify-a-backup) |
 
-**Using a different agent?** Try [a JSON profile](#inspect-another-agent) for Kiro, Cline or your own client. Profiles and `setup` require the development CLI on `main`. For the published ZIPs, follow the [v0.1.0 guide](https://github.com/med4ka/priene/blob/v0.1.0/README.md).
+**Using a different agent?** Try [a JSON profile](#inspect-another-agent) for Junie CLI, Kiro, Cline or your own client. Profiles and `setup` require the development CLI on `main`. For the published ZIPs, follow the [v0.1.0 guide](https://github.com/med4ka/priene/blob/v0.1.0/README.md).
 
 ## Use Priene in a coding agent
 
 The [skill folder](skills/priene) contains the instructions for your agent. Install it once in a folder the agent reads. With no CLI installed, the agent can still inspect local folders and explain what it found. Passport, backup, verification and restore require the Rust executable.
+
+### Use Priene through Agensi
+
+[Priene is free on Agensi](https://www.agensi.io/skills/priene). Connect your agent to Agensi and ask it to use Priene. When the agent loads instructions on demand, a local scan may find no `SKILL.md`. Your agent still needs permission to read the folders you want to check. Install the Rust CLI separately for Passport, backup and restore.
 
 ### Install the skill
 
@@ -256,6 +260,7 @@ priene list --agent codex --profile profiles/kiro.json --profile profiles/cline.
 priene doctor --profile profiles/cline.json
 priene explain review --profile profiles/kiro.json
 priene compare --from-profile profiles/kiro.json --to codex
+priene compare --from-profile profiles/junie.json --to codex
 priene compare --from claude-code --to-profile profiles/cline.json
 ```
 
@@ -265,7 +270,7 @@ priene compare --from claude-code --to-profile profiles/cline.json
 | [Cline](https://docs.cline.bot/customization/skills) · [profile](profiles/cline.json) | `.cline/skills` | `~/.cline/skills` |
 | [Junie CLI](https://junie.jetbrains.com/docs/agent-skills.html) · [profile](profiles/junie.json) | `.junie/skills`, `.agents/skills` | `~/.junie/skills`, `~/.agents/skills` |
 
-Junie project trust and disabled default locations can affect what Junie actually loads; this profile checks local files only.
+When comparing Junie to Codex, a single package in `.agents/skills` appears as `shared`. A skill found only in `.junie/skills` appears as `source_only`. Priene checks local files. Junie CLI can skip skills in untrusted projects or when default skill locations are disabled.
 
 To try your own client, save a file such as `my-agent.json` outside the skill folders. Replace the example roots with the locations documented by your agent.
 

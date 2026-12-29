@@ -51,6 +51,8 @@ by passing the profile path to the CLI.
 * Use ``"identity": "name"`` for the frontmatter name (the default) or
   ``"identity": "folder"`` if the client uses the containing folder as its ID.
 * Add a row to the client table under "Inspect another agent" in the README.
+  Link the profile with ``[profile](profiles/<client-id>.json)`` so readers
+  can open the exact file that the CLI and CI check.
   Link the official documentation and describe any setting or client-specific
   rule the profile cannot capture. Separate documented behavior from your test.
 
@@ -64,6 +66,18 @@ run these checks from the checkout using your own profile and workspace.
 
 Check that the expected project path appears. Repeat from an unrelated empty
 project with no matching personal skill. A clean missing result exits with 1.
+If your client shares a folder with another agent, try a comparison too.
+For instance, Junie and Codex can see the same project skill under
+``.agents/skills``. From the repository checkout, run
+
+.. code-block:: sh
+
+   cargo run --locked -- compare --from-profile profiles/junie.json --to codex --cwd ../sample-project
+
+Expect ``shared`` for the same package directory. A skill found only in
+``.junie/skills`` with no corresponding Codex entry should be ``source_only``.
+Use separate sample names to avoid introducing an unrelated conflict.
+
 If you cannot run Rust locally, describe the client check and let CI run the
 automated tests on your pull request.
 
