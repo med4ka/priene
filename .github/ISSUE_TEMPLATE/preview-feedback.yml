@@ -1,0 +1,37 @@
+name: Give feedback on the migration preview
+description: Tell us what was clear or confusing in the three-skill demo.
+title: "[Preview] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Run `priene demo` with the 0.2.0 candidate or a current build.
+        This issue is public. Use the sample names only. Leave out real skill names,
+        absolute paths, credentials, screenshots and raw logs.
+  - type: input
+    id: environment
+    attributes:
+      label: Priene version and operating system
+      placeholder: 0.2.0-rc.1 on Windows 11
+    validations:
+      required: true
+  - type: dropdown
+    id: experience
+    attributes:
+      label: Have you moved a skill between agents before?
+      options:
+        - "No"
+        - "Yes"
+        - "I have not used agent skills yet"
+  - type: textarea
+    id: decision
+    attributes:
+      label: What would you do with review, ship and write?
+      description: Which files would you keep or inspect? Did you expect the demo to move anything?
+    validations:
+      required: true
+  - type: textarea
+    id: wording
+    attributes:
+      label: Which line would you change?
+      description: Quote a short phrase from the demo or suggest a clearer next step.

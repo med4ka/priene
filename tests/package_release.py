@@ -100,6 +100,11 @@ def smoke_test(cli, skill, version):
 
         require(run("--version").strip() == f"priene {version}", "CLI version mismatch")
         require("--version" in run("--help"), "Missing version help")
+        demo = run("demo")
+        require("1 available  1 source only  1 conflict  0 incomplete" in demo and
+                "modified scripts/render.py" in demo and "claude_skill_dir" in demo and
+                str(root) not in demo, "Unexpected migration demo in the extracted CLI")
+        require(not list(root.glob("priene-demo-*")), "Demo left temporary data behind")
         result = json.loads(run("list", "--skills-dir", "skills", "--format", "json"))
         require(result["status"] == "complete" and
                 [row["name"] for row in result["rows"]] == ["priene"], "Invalid skill ZIP")

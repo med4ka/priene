@@ -1,3 +1,5 @@
+mod demo;
+
 use std::env;
 use std::ffi::{OsStr, OsString};
 use std::path::PathBuf;
@@ -9,6 +11,7 @@ use priene::{Agent, Context};
 
 const USAGE: &str = "Usage:
   priene --version | -V
+  priene demo    Run a sample preview in a temporary project (text only).
   priene setup  [--agent AGENT ... | --profile FILE ... | --all | --skills-dir DIR]
   priene list   [--agent AGENT ... | --profile FILE ... | --all | --skills-dir DIR]
   priene doctor [--agent AGENT ... | --profile FILE ... | --all | --skills-dir DIR]
@@ -184,6 +187,18 @@ fn run() -> Result<u8, &'static str> {
     };
     let mut files = Vec::new();
     let name = match command {
+        "demo" => {
+            if args.next().is_some() {
+                return Err("The demo uses a temporary project and takes no options.");
+            }
+            return Ok(match demo::run(&mut std::io::stdout().lock()) {
+                Ok(()) => 0,
+                Err(_) => {
+                    eprintln!("Demo failed. Check temporary storage and output permissions.");
+                    70
+                }
+            });
+        }
         "--version" | "-V" => {
             if args.next().is_some() {
                 return Err("Version takes no arguments.");
@@ -216,7 +231,7 @@ fn run() -> Result<u8, &'static str> {
         }
         _ => {
             return Err(
-                "Expected setup, list, doctor, explain, compare, migrate, passport, backup, verify or restore.",
+                "Expected demo, setup, list, doctor, explain, compare, migrate, passport, backup, verify or restore.",
             );
         }
     };

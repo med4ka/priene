@@ -370,3 +370,45 @@ fn discovery_does_not_enter_git_metadata_under_an_alternate_spelling() {
     );
     assert_eq!(report(&w, PREVIEW, 0)["summary"]["total"], 0);
 }
+
+#[test]
+fn demo_uses_a_disposable_project_instead_of_the_actual_workspace_or_home() {
+    let w = Workspace::isolated();
+    for path in [
+        ".claude/skills/local-only",
+        "home/.agents/skills/local-only",
+        "codex/skills/local-only",
+    ] {
+        w.manifest(path, b"---\nname: local-only\ndescription: Hidden.\n---\n");
+    }
+    let scratch = w.0.join("scratch");
+    fs::create_dir(&scratch).unwrap();
+    let output = std::process::Command::new(env!("CARGO_BIN_EXE_priene"))
+        .current_dir(&w.0)
+        .arg("demo")
+        .env("HOME", w.0.join("home"))
+        .env("USERPROFILE", w.0.join("home"))
+        .env("CODEX_HOME", w.0.join("codex"))
+        .env("TEMP", &scratch)
+        .env("TMP", &scratch)
+        .env("TMPDIR", &scratch)
+        .env("PATH", "")
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    let text = String::from_utf8(output.stdout).unwrap();
+    assert!(text.contains("Sample project"));
+    assert!(text.contains("1 available  1 source only  1 conflict  0 incomplete"));
+    assert!(text.contains("modified scripts/render.py"));
+    assert!(text.contains("claude_skill_dir"));
+    assert!(text.contains("No files changed."));
+    assert!(!text.contains("local-only"));
+    assert!(!text.contains(w.0.to_string_lossy().as_ref()));
+    assert_eq!(fs::read_dir(scratch).unwrap().count(), 0);
+    assert!(!w.0.join(".agents").exists());
+    assert_eq!(fs::read_dir(w.0.join(".claude/skills")).unwrap().count(), 1);
+    assert!(w.run(&["--help"], 0).contains("priene demo"));
+    for flag in ["--apply", "--cwd", "--from", "--out", "--format"] {
+        w.run(&["demo", flag, "repo"], 64);
+    }
+}

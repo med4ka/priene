@@ -1,6 +1,6 @@
 [package]
 name = "priene"
-version = "0.2.0-dev"
+version = "0.2.0-rc.1"
 edition = "2024"
 rust-version = "1.85"
 license = "MIT"

@@ -12,6 +12,7 @@
 <p align="center">
   <a href="#install-the-skill">Install the skill</a> ·
   <a href="https://github.com/med4ka/priene/releases/tag/v0.1.0">Download v0.1.0 (pre-release)</a> ·
+  <a href="#try-the-demo">Try the demo</a> ·
   <a href="#build-the-rust-cli">Build the CLI</a> ·
   <a href="#contributing">Contribute</a> ·
   <a href="LICENSE">MIT license</a>
@@ -22,6 +23,18 @@ Install the [agent skill](skills/priene) for [Claude Code](#claude-code), [OpenC
 > I switched from Claude Code to Codex. Why is my `release-notes` skill missing? Check both locations without changing any files.
 
 Priene checks project and personal folders. For example, it can show that `release-notes` is still in `.claude/skills/` while Codex looks in `.agents/skills/` for project skills.
+
+## Try the demo
+
+Run `priene demo` with **0.2.0-rc.1** to try a migration without an agent account or personal skills. The [v0.1.0 download](https://github.com/med4ka/priene/releases/tag/v0.1.0) predates the demo. From a checkout with Rust 1.85 or newer, run this command.
+
+```sh
+cargo run --locked -- demo
+```
+
+![Abridged terminal demo showing an identical review skill, a changed ship script and a write skill found only in Claude Code](assets/migration-demo.svg)
+
+The demo creates three temporary skills, runs the real [migration preview](#preview-a-migration) and removes the sample project. It leaves your own folders alone. The sample conflict is intentional, so a successful demo exits with 0. A real preview with a conflict exits with 2.
 
 ## CLI at a glance
 
@@ -169,14 +182,16 @@ Run the line for the agent you installed. A `found` result confirms a local file
 
 The Rust crate lives at the repository root. [Cargo.toml](Cargo.toml) defines the package, [src/main.rs](src/main.rs) handles terminal commands and [src/lib.rs](src/lib.rs) exposes the library. [src/passport.rs](src/passport.rs) handles inventory snapshots and comparisons.
 
-With [Rust and Cargo](https://rustup.rs/) 1.85 or newer, choose one version. For `setup` and custom profiles, build the development CLI from `main`.
+With [Rust and Cargo](https://rustup.rs/) 1.85 or newer, choose one version. For the demo, migration preview and custom profiles, build the candidate from `main`.
 
 ```sh
 cargo install --locked --git https://github.com/med4ka/priene.git --branch main priene
 priene --version
 ```
 
-For the tagged pre-release, use the following command.
+For **0.2.0-rc.1** testing, check that `priene --version` matches the candidate. After a successful [main build](https://github.com/med4ka/priene/actions/workflows/ci.yml?query=branch%3Amain), signed-in GitHub users can also open the run and download the artifact for their platform while it is retained. Unpack the outer artifact first, then verify the matching ZIP and its checksum as described [below](#use-a-portable-cli). Use the version in your downloaded file names.
+
+To reproduce the original tagged pre-release, use the following command.
 
 ```sh
 cargo install --locked --git https://github.com/med4ka/priene.git --tag v0.1.0 priene
@@ -273,7 +288,7 @@ priene compare --from claude-code --to-profile profiles/cline.json
 
 When comparing Junie to Codex, a single package in `.agents/skills` appears as `shared`. A skill found only in `.junie/skills` appears as `source_only`. Priene checks local files. Junie CLI can skip skills in untrusted projects or when default skill locations are disabled.
 
-To try your own client, save a file such as `my-agent.json` outside the skill folders. Replace the example roots with the locations documented by your agent.
+For a client that uses folder names, copy the [example profile](examples/agent-profile.json). For a client that uses the manifest name, save the following example as `my-agent.json` outside the skill folders. Replace the example roots with the locations documented by your agent.
 
 ```json
 {
@@ -574,9 +589,9 @@ python -B -m unittest discover -s tests -p "test_*.py"
 python -B tests/package_release.py --output target/dist
 ```
 
-The [packaging check](tests/package_release.py) builds with `--locked`, extracts the CLI and skill into a temporary profile, checks the CLI version and help with an empty PATH, and looks up `priene` in the extracted package. It writes two ZIPs and a SHA-256 file for each. To test the skill separately, copy only the extracted skill into a disposable project and check the client picker.
+The [packaging check](tests/package_release.py) builds with `--locked`, extracts the CLI and skill into a temporary profile, checks the CLI version and help with an empty PATH, runs the demo against its expected sample conflict and looks up `priene` in the extracted package. It writes two ZIPs and a SHA-256 file for each. To test the skill separately, copy only the extracted skill into a disposable project and check the client picker.
 
-[Priene CI](.github/workflows/ci.yml) verifies native builds on Windows, Ubuntu and both Mac architectures. Pushes to `main` retain verified packages for three days. To inspect a build on another branch, [run CI manually](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow) with `keep_candidates` selected. The [pre-release workflow](.github/workflows/prerelease.yml) runs only when a version tag such as `v0.1.0` is pushed. It requires a successful push build of the same commit on `main` and verifies all checksums and matching skill archives before uploading the files.
+[Priene CI](.github/workflows/ci.yml) verifies native builds on Windows, Ubuntu and both Mac architectures. Pushes to `main` retain verified packages for three days. To inspect a build on another branch, [run CI manually](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow) with `keep_candidates` selected. The [pre-release workflow](.github/workflows/prerelease.yml) runs only when a version tag such as `v0.1.0` or `v0.2.0-rc.1` is pushed. It requires a successful push build of the same commit on `main` and verifies all checksums and matching skill archives before uploading the files.
 
 On Windows and Linux, run these checks from the checkout using Python 3.10 or newer after building the release binary. Linux measurements require GNU time at `/usr/bin/time`. Allow at least 600 MiB of temporary space.
 
@@ -605,9 +620,13 @@ Missing clients produce skipped tests. The filesystem tests use Python's copy op
 
 ## Contributing
 
-Try a disposable skill in your client and [report which folder worked](https://github.com/med4ka/priene/issues/new?template=agent-profile.yml). Include the client version and operating system. Keep real skill contents, absolute paths and credentials private.
+A first contribution can take just a few minutes.
 
-You can [contribute a JSON profile](.github/CONTRIBUTING.rst) without writing Rust. For a small first task, see [good first issues](https://github.com/med4ka/priene/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22good%20first%20issue%22). If a command behaves unexpectedly, [file a bug](https://github.com/med4ka/priene/issues/new?template=bug.yml) with a minimal example.
+- **Give feedback.** Run [the demo](#try-the-demo) and [tell us which step was confusing](https://github.com/med4ka/priene/issues/new?template=preview-feedback.yml).
+- **Test a client.** Try a disposable skill in your client and [report which folder worked](https://github.com/med4ka/priene/issues/new?template=agent-profile.yml). Include the client version and operating system. Keep real skill contents, absolute paths and credentials private.
+- **Add a profile.** Copy the [JSON example](examples/agent-profile.json) and follow the [contributor guide](.github/CONTRIBUTING.rst). CI tests each declared folder automatically. No Rust changes are required.
+
+For a small first task, see [good first issues](https://github.com/med4ka/priene/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22good%20first%20issue%22). If a command behaves unexpectedly, [file a bug](https://github.com/med4ka/priene/issues/new?template=bug.yml) with a minimal example.
 
 ## License
 

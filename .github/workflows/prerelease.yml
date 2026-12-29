@@ -2,7 +2,9 @@ name: Publish pre-release
 
 on:
   push:
-    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+    tags:
+      - 'v[0-9]+.[0-9]+.[0-9]+'
+      - 'v[0-9]+.[0-9]+.[0-9]+-rc.[0-9]+'
 
 permissions: {}
 
@@ -63,7 +65,8 @@ jobs:
 
           - **Skill only** — Extract the skill ZIP and copy its `priene` folder to your agent's skills directory.
           - **Rust CLI** — Choose Windows x64 (msvc), Linux x64 (gnu), Apple silicon (aarch64-apple-darwin) or Intel Mac (x86_64-apple-darwin). No Rust installation is required.
-          - **First check** — Verify the matching SHA-256 file, extract the ZIP, then run `priene --version` and `priene list`.
+          - **First check** — Verify the matching SHA-256 file, extract the ZIP, then run `priene --version` and `priene demo` to inspect a disposable project.
+          - **Before switching clients** — Run `priene migrate --preview --from claude-code --to codex` in a project you trust. Add `--files` to see relative file names.
           - **Moving a backup** — Keep its manifest SHA-256 separately and run `priene verify BACKUP_DIR --expect-sha256 SAVED_DIGEST` before restoring.
 
           This is a test release. Binaries have no publisher signature. Use a disposable project for your first restore and keep the original until you have checked the result. Backups are unencrypted.

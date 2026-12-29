@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 306" width="800" height="306" role="img" aria-labelledby="title desc">
+  <title id="title">Priene migration demo</title>
+  <desc id="desc">Three sample skills move through a preview from Claude Code to Codex. Review is identical, ship has a changed script, and write is only in the source. No files changed. Abridged output.</desc>
+  <style>
+    text { font: 18px ui-monospace, "SFMono-Regular", Consolas, "Liberation Mono", monospace; fill: #fff3da }
+    .dim { fill: #b0c3c2 }
+    .small { font-size: 14px; letter-spacing: 1px }
+    .strong { font-weight: bold }
+    .orange { fill: #ff966f }
+    .mint { fill: #8de2c2 }
+    @keyframes appear { from { opacity: 0 } to { opacity: 1 } }
+    @media (prefers-reduced-motion: no-preference) {
+      .line { animation: appear 200ms backwards }
+      .result { animation-delay: 350ms }
+      .same { animation-delay: 700ms }
+      .conflict { animation-delay: 1050ms }
+      .missing { animation-delay: 1400ms }
+      .end { animation-delay: 1850ms }
+    }
+  </style>
+  <rect x="1" y="1" width="798" height="304" rx="16" fill="#062c30" stroke="#35585a" stroke-width="2"/>
+  <path d="M1 56h798M28 250h744" stroke="#315257"/>
+  <g transform="translate(17 7) scale(.17)">
+    <path fill="#fff3da" d="M64 220V44H184A16 16 0 0 1 200 60V140A16 16 0 0 1 184 156H102V82H162V120H148V98H118V132H176V68H90V194Z"/>
+    <path fill="#ff6636" d="M124 106h18v18h-18z"/>
+  </g>
+  <text x="66" y="35" class="strong">Priene</text>
+  <text x="770" y="34" text-anchor="end" class="dim small">SAMPLE PROJECT</text>
+  <text x="28" y="91" class="strong"><tspan class="orange">$</tspan> priene demo</text>
+  <text x="28" y="124" class="line result dim">Migration preview  claude-code -&gt; codex</text>
+  <g class="line same">
+    <text x="28" y="164" class="mint">identical</text>
+    <text x="192" y="164" class="strong">review</text>
+  </g>
+  <g class="line conflict">
+    <text x="28" y="196" class="orange">conflict</text>
+    <text x="192" y="196" class="strong">ship</text>
+    <text x="330" y="196" class="dim">modified scripts/render.py</text>
+  </g>
+  <g class="line missing">
+    <text x="28" y="228">source_only</text>
+    <text x="192" y="228" class="strong">write</text>
+    <text x="330" y="228" class="dim">claude_skill_dir</text>
+  </g>
+  <text x="28" y="284" class="line end mint">No files changed.</text>
+</svg>

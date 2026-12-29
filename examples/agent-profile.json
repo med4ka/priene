@@ -1,0 +1,7 @@
+{
+  "schema_version": 1,
+  "name": "example-editor",
+  "project": [".example/skills"],
+  "user": [".config/example/skills"],
+  "identity": "folder"
+}

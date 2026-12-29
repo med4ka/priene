@@ -370,31 +370,61 @@ fn bundled_profiles_have_unique_names_matching_the_file_stem() {
 #[test]
 fn bundled_profiles_cover_documented_project_and_user_roots() {
     let w = Workspace::isolated();
-    for name in ["kiro", "cline"] {
-        let profile = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("profiles")
-            .join(format!("{name}.json"));
-        w.manifest(&format!("repo/.{name}/skills/review"), VALID);
-        w.manifest(&format!("home/.{name}/skills/review"), VALID);
-        let result = report(
-            &w,
-            &[
-                "explain",
-                "review",
-                "--profile",
-                profile.to_str().unwrap(),
-                "--cwd",
-                "repo",
-            ],
-            2,
-        );
-        assert_eq!(
-            result["matches"],
-            json!([
-                format!("repo:/.{name}/skills/review/SKILL.md"),
-                format!("user:/.{name}/skills/review/SKILL.md")
-            ])
-        );
+    // Exercise new profiles automatically, including their behavior outside a project.
+    let checkout = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+    let mut paths: Vec<_> = fs::read_dir(checkout.join("profiles"))
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .filter(|path| path.extension().is_some_and(|ext| ext == "json"))
+        .collect();
+    paths.push(checkout.join("examples/agent-profile.json"));
+    for path in paths {
+        // Validate the same in-memory bytes before using any proposed directory
+        // in a fixture. An untrusted contribution must stay inside the workspace.
+        let info = fs::symlink_metadata(&path).unwrap();
+        assert!(info.is_file() && info.len() <= 16 * 1024);
+        let data = fs::read_to_string(&path).unwrap();
+        let file = w.0.join("candidate.json");
+        fs::write(&file, &data).unwrap();
+        priene::Agent::from_profile(&file).unwrap();
+        let definition: Value = serde_json::from_str(data.trim_start_matches('\u{feff}')).unwrap();
+        let query = if definition["identity"] == "folder" {
+            "sample"
+        } else {
+            "review"
+        };
+        for (key, base, scope) in [("project", "repo", "repo"), ("user", "home", "user")] {
+            for root in definition[key].as_array().into_iter().flatten() {
+                let root = root.as_str().unwrap();
+                assert!(
+                    root.split('/')
+                        .all(|s| !matches!(s, "" | "." | "..") && !s.contains([':', '\\']))
+                );
+                let sample = Workspace::isolated();
+                sample.manifest(&format!("{base}/{root}/sample"), VALID);
+                let expected = json!([format!("{scope}:/{root}/sample/SKILL.md")]);
+                for cwd in ["repo", "standalone"] {
+                    let visible = key == "user" || cwd == "repo";
+                    let result = report(
+                        &sample,
+                        &[
+                            "explain",
+                            query,
+                            "--profile",
+                            file.to_str().unwrap(),
+                            "--cwd",
+                            cwd,
+                        ],
+                        i32::from(!visible),
+                    );
+                    if visible {
+                        assert_eq!(result["matches"], expected, "{path:?} {cwd}");
+                    } else {
+                        assert_eq!(result["matches"], json!([]), "{path:?} {cwd}");
+                    }
+                }
+            }
+        }
     }
 }
 

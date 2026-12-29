@@ -20,6 +20,8 @@ Use only an installed Priene executable whose location and provenance the user t
 
 For installation questions, distinguish the agent skill from the optional CLI. Check the trusted executable's `--help` before using `setup`, profile files, `migrate --preview` or `--files`. Version 0.1.0 lacks these features. With an older CLI, use `explain priene` or an explicit skills directory. Without a trusted CLI, inspect the selected folders manually.
 
+If someone asks for a guided example, suggest `priene demo` only when the trusted CLI lists it in help. It creates a disposable project, compares three synthetic skills and removes the sample. It takes no arguments and returns text. Exit 0 includes a deliberate example conflict. Keep sample results separate from findings about the user's own folders.
+
 When an agent loads instructions on demand through Agensi, a local scan may find no Priene file. Explain that the scan covers local packages only. Check the client's connection separately and never treat a missing local file as proof that remote access failed.
 
 ```text

@@ -5,6 +5,19 @@ You can help by checking a folder in your agent, adding a JSON profile,
 improving an example or fixing a bug. Start with the smallest change
 someone else can reproduce. English and Indonesian reports are welcome.
 
+Try the migration demo
+----------------------
+
+Run ``priene demo`` with the 0.2.0 candidate. From a checkout with Rust,
+use ``cargo run --locked -- demo``. It creates a temporary project and
+removes it after comparing the sample packages. You can run it without
+installing an agent or signing in.
+
+Which skill would you keep as it is? Which copy would you inspect first?
+If a line is unclear, send
+`feedback about the demo <https://github.com/med4ka/priene/issues/new?template=preview-feedback.yml>`_.
+Use only the sample names. No screenshots or terminal dumps are needed.
+
 Check an agent without writing Rust
 -----------------------------------
 
@@ -35,8 +48,11 @@ Add a profile
 -------------
 
 Fork the repository and create a branch from ``main``. Copy
-``profiles/kiro.json`` to ``profiles/<client-id>.json``. Users opt in
-by passing the profile path to the CLI.
+``examples/agent-profile.json`` to ``profiles/<client-id>.json``.
+The template uses a fictional editor that identifies a skill by its folder.
+For a client that uses the manifest name, start with ``profiles/kiro.json``.
+Replace the example ID, roots and identity rule with documented values.
+Users opt in by passing the profile path to the CLI.
 
 * Use ``schema_version`` 1. Set ``name`` to the file stem, using 1 to 64
   lowercase ASCII letters, digits and single hyphens between words.
@@ -56,7 +72,13 @@ by passing the profile path to the CLI.
   Link the official documentation and describe any setting or client-specific
   rule the profile cannot capture. Separate documented behavior from your test.
 
-The development CLI on ``main`` supports profile files. With Rust 1.85 or newer,
+The profile tests pick up every JSON file in ``profiles/``. For each root,
+they put a sample folder and a differently named manifest in an isolated
+workspace. They check which ID appears and which locations remain visible
+outside the project. A passing test confirms Priene follows the profile.
+Report separately what you observed in the actual client.
+
+The CLI on ``main`` supports profile files. With Rust 1.85 or newer,
 run these checks from the checkout using your own profile and workspace.
 
 .. code-block:: sh
@@ -87,6 +109,14 @@ Submit a change
 Open a pull request against ``main`` from your fork. Link the relevant issue
 if there is one, explain what changes for the user and list the checks you
 actually ran. A focused documentation change is welcome on its own.
+
+For a profile submission, include these three lines in the pull request body.
+
+.. code-block:: text
+
+   Client and version, operating system
+   Official skill location documentation and any trust or scope settings
+   Synthetic sample result in the project and outside it, or checks still needed
 
 For Rust changes, add a regression test with disposable folders. Keep commands
 read-only by default. Never execute scripts from a scanned package. Run the
