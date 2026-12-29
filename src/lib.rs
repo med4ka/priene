@@ -12,7 +12,7 @@ mod resolve;
 pub mod restore;
 
 pub use agents::{Agent, AgentProfile};
-pub use compare::{Comparison, Row, compare};
+pub use compare::{CompareOptions, Comparison, FileChange, Row, compare, compare_packages};
 pub use resolve::explain_for;
 
 use std::path::Path;

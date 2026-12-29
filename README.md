@@ -33,7 +33,8 @@ The optional [Rust CLI](src) works locally and never runs package scripts. [Inst
 | Which agents can find a copy on disk? | [`priene list`](#find-skills-from-the-terminal) |
 | Which IDs appear twice or have metadata problems? | [`priene doctor`](#find-skills-from-the-terminal) |
 | Why is one skill missing? | [`priene explain`](#check-one-skill) |
-| What would I leave behind if I switched agents? | [`priene compare`](#compare-two-collections) |
+| Which copies differ between two agents? | [`priene compare`](#compare-two-collections) |
+| What should I check before switching agents? | [`priene migrate --preview`](#preview-a-migration) in the development CLI |
 | What changed since I last checked? | [`priene passport`](#track-changes-with-a-skill-passport) |
 | How do I move a skill to Codex, Claude Code or OpenCode? | [`priene backup`](#back-up-one-skill) and [`priene restore`](#restore-a-backup) |
 | Did my backup survive a transfer? | [`priene verify`](#verify-a-backup) |
@@ -286,7 +287,7 @@ To try your own client, save a file such as `my-agent.json` outside the skill fo
 
 Run `priene setup --profile my-agent.json --cwd "./my project"`. Profile filenames resolve from the terminal's working directory. Priene checks project roots from `--cwd` up to the nearest Git root. Personal roots are relative to your home. Omit either list if the client only uses one scope. `name` reads the manifest ID and `folder` uses the package directory name.
 
-Review profiles before selecting them. Priene never auto-loads profiles, and `--all` covers only the eight built-ins. A profile describes where to look for local `SKILL.md` files. It cannot verify activation, grant write access or change a client's settings. Profiles work with `setup`, `list`, `doctor`, `explain` and `compare`. See [profile requirements and tests](.github/CONTRIBUTING.rst) to share one.
+Review profiles before selecting them. Priene never auto-loads profiles, and `--all` covers only the eight built-ins. A profile describes where to look for local `SKILL.md` files. It cannot verify activation, grant write access or change a client's settings. Profiles work with `setup`, `list`, `doctor`, `explain`, `compare` and `migrate --preview`. See [profile requirements and tests](.github/CONTRIBUTING.rst) to share one.
 
 ## Find skills from the terminal
 
@@ -348,6 +349,60 @@ priene explain review --skills-dir "./other tool/skills"
 Comparison exits with 3 for incomplete evidence, 2 for a conflict, 0 otherwise, or 64 for invalid arguments. For explicit directories, check the intended project or personal scope yourself. Priene compares files without inferring scope from a custom path.
 
 A comparison reads local package files including hidden files. It skips links, avoids embedded Git data and compares at most 128 MiB per pair. Keep the directories stable during inspection.
+
+### Inspect a conflict
+
+With the development CLI, check `priene --help` for `--files` and `migrate --preview`. The v0.1.0 binaries lack both options.
+
+```sh
+priene compare --from claude-code --to codex --files
+```
+
+| Reason | What to check |
+| --- | --- |
+| `duplicate_source` or `multiple_targets` | Several copies match. Check each location before choosing a pair. |
+| `id_mismatch` | Check the folder name and the `name` in each manifest. |
+| `scope_mismatch` | Check whether a copy belongs to a user, project or subproject. |
+| `content_mismatch` | Inspect the changed files, including scripts and hidden files. |
+| `projected_id_collision` | Two distinct source IDs would become one under the destination's naming rule. This check runs in a migration preview. |
+
+By default, the report identifies packages and keeps their internal file names private. Add `--files` to inspect an unambiguous pair. The report lists up to 100 changed paths relative to the package and counts any additional changes. A file can be `source_only`, `target_only` or `modified`. Both sides are preserved. Priene never quotes the file contents. Review names before sharing the report.
+
+## Preview a migration
+
+Run a preview from the project where you use the skills. This command reads local files only. It requires `--preview` and rejects `--apply`.
+
+```sh
+priene migrate --preview --from claude-code --to codex --files
+```
+
+For example, two copies of `ship` have matching instructions but different scripts. Only Claude Code has a copy of `write`.
+
+```text
+Migration preview  claude-code -> codex
+3 source packages
+  1 available  1 source only  1 conflict  0 incomplete
+  1 needs review for compatibility
+  identical review  repo:/.claude/skills/review -> repo:/.agents/skills/review
+  conflict ship  repo:/.claude/skills/ship -> repo:/.agents/skills/ship
+    content_mismatch  The packages have different files or file contents.
+    modified scripts/render.py
+  source_only write  repo:/.claude/skills/write
+    claude_skill_dir  Check references to the Claude skill directory.
+No files changed.
+```
+
+Keep both copies of `ship` until you have reviewed the script. Check how `write` locates its files before copying it. The review count overlaps the other counts. Here it refers to `write`, one of the three packages.
+
+A preview checks which ID the destination would assign if you kept the folder name. It flags missing descriptions, unverified or unavailable scopes and declarations of `compatibility` or `allowed-tools`. It also looks for literal references to `$CLAUDE_SKILL_DIR`, `$CLAUDE_PLUGIN_ROOT` and `$CODEX_HOME`, including braced forms, when switching away from the corresponding client. It reads up to 1 MiB per source `SKILL.md`. Larger or unreadable manifests make the result incomplete.
+
+These checks can flag examples in documentation and miss dependencies inside scripts. Verify runtime requirements and check the destination's skill picker separately. For a real move, keep a [backup](#back-up-one-skill) and [preview the restore](#restore-a-backup) before writing anything.
+
+Use the same profile and directory options as `compare`. From this checkout, for example, you can check a Junie project elsewhere with a profile file.
+
+```sh
+priene migrate --preview --from-profile profiles/junie.json --to codex --cwd ../my-project --format json
+```
 
 ## Track changes with a Skill Passport
 
@@ -475,7 +530,8 @@ Capture stdout even on a nonzero exit. A completed check writes one JSON object 
 | `list` | 0 `complete`, 3 `incomplete` | `profiles` and `rows` with each ID's `name` and `locations` grouped by profile |
 | `doctor` | 0 `clear`, 2 `review`, 3 `incomplete` | `profiles`, `warnings` and `duplicates` with `agent`, `name` and `paths` |
 | `explain` | 0 `found`, 1 `not_found`, 2 `multiple`, 3 `incomplete` | `agent`, `query`, `boundary`, `scope`, `checked`, `matches` and `candidate` |
-| `compare` | 0 `complete`, 2 `conflict`, 3 `incomplete` | `from`, `to` and `rows` with each package's `name`, `source`, `targets` and `status` |
+| `compare` | 0 `complete`, 2 `conflict`, 3 `incomplete` | `from`, `to`, `rows` with `name`, `source`, `targets`, `status` and optional `reasons`. With `--files`, inspect `files` and any `omitted_files`. |
+| `migrate` | 0 `complete`, 2 `conflict`, 3 `incomplete` | Comparison fields plus `summary` and optional `rows[].review` codes. `available` combines shared and identical copies. `review` counts packages with hints even on exit 0. |
 | `verify` | 0 `verified`, 3 `incomplete` | `verified`, `manifest_sha256`, `agent`, `scope`, `file_count`, `bytes` and `reason` |
 
 If a profile is absent from a row's `locations`, check that profile's `incomplete` flag before concluding the ID is missing. An empty collection can pass `doctor`. A complete comparison can include `source_only` packages.

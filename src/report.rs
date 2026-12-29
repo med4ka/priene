@@ -7,6 +7,7 @@ use serde::Serialize;
 
 use crate::{Agent, Checked, Comparison, Report, Row, Warning};
 
+mod comparison;
 mod inventory;
 mod setup;
 
@@ -65,6 +66,12 @@ enum Details {
         checked: Vec<Checked>,
         matches: Vec<String>,
         candidate: Option<Candidate>,
+    },
+    Migrate {
+        from: String,
+        to: String,
+        summary: comparison::Summary,
+        rows: Vec<Row>,
     },
     Compare {
         from: String,
@@ -220,6 +227,7 @@ impl Document {
 
     /// Preserve every source row, including conflicts in an incomplete scan.
     pub fn compare(from: &Agent, to: &Agent, result: Comparison) -> Self {
+        let summary = comparison::Summary::new(&result.rows);
         let (status, next_step) = match result.code {
             3 => ("incomplete", NextStep::retry()),
             2 => (
@@ -227,6 +235,27 @@ impl Document {
                 NextStep::new(
                     "review_conflicts",
                     "Keep both versions and review conflicts before moving packages.",
+                ),
+            ),
+            _ if result.preview && result.rows.is_empty() => (
+                "complete",
+                NextStep::new(
+                    "verify_location",
+                    "No source packages found. Check the selected source and working directory.",
+                ),
+            ),
+            _ if result.preview && summary.review > 0 => (
+                "complete",
+                NextStep::new(
+                    "review_compatibility",
+                    "Review the flagged requirements before moving any packages.",
+                ),
+            ),
+            _ if result.preview && summary.source_only == 0 => (
+                "complete",
+                NextStep::new(
+                    "check_picker",
+                    "Check the destination client's skill list before making another copy.",
                 ),
             ),
             _ => (
@@ -244,10 +273,19 @@ impl Document {
             exit_code: result.code,
             activation_checked: false,
             limitations: limitations(*from == Agent::Orca || *to == Agent::Orca),
-            details: Details::Compare {
-                from: from.label().to_owned(),
-                to: to.label().to_owned(),
-                rows: result.rows,
+            details: if result.preview {
+                Details::Migrate {
+                    from: from.label().to_owned(),
+                    to: to.label().to_owned(),
+                    rows: result.rows,
+                    summary,
+                }
+            } else {
+                Details::Compare {
+                    from: from.label().to_owned(),
+                    to: to.label().to_owned(),
+                    rows: result.rows,
+                }
             },
             warnings: result.warnings,
             next_step,
@@ -320,13 +358,18 @@ impl Document {
                     count("shared"),
                     count("incomplete")
                 )?;
-                for row in rows {
-                    write!(out, "  {} {}  {}", row.status, row.name, row.source)?;
-                    for other in &row.targets {
-                        write!(out, " -> {other}")?;
-                    }
-                    writeln!(out)?;
-                }
+                comparison::rows(out, rows)?;
+            }
+            Details::Migrate {
+                from,
+                to,
+                summary,
+                rows,
+            } => {
+                writeln!(out, "Migration preview  {from} -> {to}")?;
+                summary.text(out)?;
+                comparison::rows(out, rows)?;
+                writeln!(out, "No files changed.")?;
             }
         }
         for warning in &self.warnings {

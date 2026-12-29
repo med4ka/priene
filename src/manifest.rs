@@ -13,6 +13,8 @@ const MAX_HEADER: u64 = 64 * 1024;
 pub(crate) struct Manifest {
     pub name: String,
     pub has_description: bool,
+    pub compatibility: bool,
+    pub tools: bool,
 }
 
 pub(crate) fn unchanged(before: &Metadata, after: &Metadata) -> bool {
@@ -93,5 +95,7 @@ pub(crate) fn read(path: &Path, initial: &Metadata) -> Result<Manifest, &'static
     Ok(Manifest {
         name: field("name").unwrap_or_default().to_owned(),
         has_description: field("description").is_some(),
+        compatibility: data.get("compatibility").is_some(),
+        tools: data.get("allowed-tools").is_some(),
     })
 }

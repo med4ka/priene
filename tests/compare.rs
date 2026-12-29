@@ -204,3 +204,166 @@ fn a_linked_helper_blocks_a_byte_for_byte_match() {
     assert!(text.contains("incomplete review"));
     assert!(text.contains("link_skipped"));
 }
+
+fn comparison(w: &Workspace, extra: &[&str], code: i32) -> serde_json::Value {
+    let mut args = vec![
+        "compare",
+        "--from",
+        "claude-code",
+        "--to",
+        "codex",
+        "--cwd",
+        "repo",
+        "--format",
+        "json",
+    ];
+    args.extend(extra);
+    serde_json::from_str(&w.run(&args, code)).unwrap()
+}
+
+#[test]
+fn conflicts_explain_ambiguity_without_selecting_a_copy() {
+    let w = Workspace::isolated();
+    for base in ["repo", "home"] {
+        package(&w, &format!("{base}/.claude/skills"), "review");
+        w.skill(base);
+    }
+    let report = comparison(&w, &[], 2);
+    for row in report["rows"].as_array().unwrap() {
+        assert_eq!(
+            row["reasons"],
+            serde_json::json!(["duplicate_source", "multiple_targets"])
+        );
+        assert_eq!(row["targets"].as_array().unwrap().len(), 2);
+        assert!(row.get("files").is_none());
+    }
+    assert!(compare(&w, "claude-code", "codex", 2).contains("duplicate_source"));
+}
+
+#[test]
+fn folder_collisions_and_scope_changes_have_distinct_reasons() {
+    let w = Workspace::isolated();
+    package(&w, "repo/.claude/skills", "review");
+    w.manifest(
+        "home/.agents/skills/review",
+        b"---\nname: other\ndescription: Test.\n---\n",
+    );
+    let result = comparison(&w, &[], 2);
+    assert_eq!(
+        result["rows"][0]["reasons"],
+        serde_json::json!(["id_mismatch", "scope_mismatch"])
+    );
+}
+
+#[test]
+fn file_details_are_directional_optional_and_never_print_file_contents() {
+    let w = Workspace::isolated();
+    for root in ["repo/.claude/skills", "repo/.agents/skills"] {
+        package(&w, root, "review");
+        fs::create_dir(w.0.join(root).join("review/bin")).unwrap();
+    }
+    let a = w.0.join("repo/.claude/skills/review");
+    let b = w.0.join("repo/.agents/skills/review");
+    fs::write(a.join("bin/render"), "source-secret").unwrap();
+    fs::write(b.join("bin/render"), "target-secret").unwrap();
+    fs::write(a.join(".local"), "sensitive").unwrap();
+    fs::write(b.join("notes"), "sensitive").unwrap();
+    let plain = comparison(&w, &[], 2);
+    assert_eq!(
+        plain["rows"][0]["reasons"],
+        serde_json::json!(["content_mismatch"])
+    );
+    assert!(!plain.to_string().contains(".local"));
+    assert!(plain["rows"][0].get("files").is_none());
+    let report = comparison(&w, &["--files"], 2);
+    assert_eq!(
+        report["rows"][0]["files"],
+        serde_json::json!([
+            {"status": "source_only", "path": ".local"},
+            {"status": "modified", "path": "bin/render"},
+            {"status": "target_only", "path": "notes"}
+        ])
+    );
+    let text = w.run(
+        &[
+            "compare",
+            "--from",
+            "claude-code",
+            "--to",
+            "codex",
+            "--cwd",
+            "repo",
+            "--files",
+        ],
+        2,
+    );
+    assert!(text.contains("modified bin/render"));
+    for output in [report.to_string(), text] {
+        assert!(!output.contains("secret") && !output.contains("sensitive"));
+    }
+}
+
+#[test]
+fn file_differences_have_a_bounded_deterministic_sample() {
+    let w = Workspace::isolated();
+    for root in ["repo/.claude/skills", "repo/.agents/skills"] {
+        package(&w, root, "review");
+    }
+    for n in (0..103).rev() {
+        fs::write(
+            w.0.join(format!("repo/.agents/skills/review/file-{n:03}")),
+            [],
+        )
+        .unwrap();
+    }
+    let result = comparison(&w, &["--files"], 2);
+    let row = &result["rows"][0];
+    assert_eq!(row["files"].as_array().unwrap().len(), 100);
+    assert_eq!(row["files"][0]["path"], "file-000");
+    assert_eq!(row["files"][99]["path"], "file-099");
+    assert_eq!(row["omitted_files"], 3);
+}
+
+#[test]
+fn the_file_sample_is_ordered_by_path_across_both_roots() {
+    let w = Workspace::isolated();
+    for root in ["repo/.claude/skills", "repo/.agents/skills"] {
+        package(&w, root, "review");
+    }
+    fs::write(w.0.join("repo/.claude/skills/review/z-last"), "a").unwrap();
+    fs::write(w.0.join("repo/.agents/skills/review/a-first"), "b").unwrap();
+    let doc = comparison(&w, &["--files"], 2);
+    assert_eq!(doc["rows"][0]["files"][0]["path"], "a-first");
+}
+
+#[test]
+fn a_failed_detailed_read_discards_partial_file_names() {
+    let w = Workspace::isolated();
+    for root in ["repo/.claude/skills", "repo/.agents/skills"] {
+        package(&w, root, "review");
+        let file = fs::File::create(w.0.join(root).join("review/large")).unwrap();
+        file.set_len(128 * 1024 * 1024 + 1).unwrap();
+    }
+    fs::write(w.0.join("repo/.claude/skills/review/.sensitive"), "a").unwrap();
+    let doc = comparison(&w, &["--files"], 3);
+    assert_eq!(doc["rows"][0]["status"], "incomplete");
+    assert_eq!(doc["warnings"][0]["reason"], "limit_reached");
+    assert!(doc["rows"][0].get("files").is_none());
+    assert!(!doc.to_string().contains(".sensitive"));
+}
+
+#[test]
+fn repository_metadata_is_never_reported_even_with_alternate_case() {
+    let w = Workspace::isolated();
+    for root in ["repo/.claude/skills", "repo/.agents/skills"] {
+        package(&w, root, "review");
+    }
+    fs::write(
+        w.0.join("repo/.claude/skills/review/.Git"),
+        "gitdir: hidden",
+    )
+    .unwrap();
+    let doc = comparison(&w, &["--files"], 3);
+    assert_eq!(doc["warnings"][0]["reason"], "embedded_repository");
+    assert!(!doc.to_string().contains(".Git"));
+}

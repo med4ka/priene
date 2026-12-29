@@ -9,6 +9,10 @@ const MAX_DEPTH: usize = 8;
 const MAX_ENTRIES: usize = 10_000;
 const MAX_MANIFESTS: usize = 1_000;
 
+pub(crate) fn git_marker(name: &std::ffi::OsStr) -> bool {
+    name.as_encoded_bytes().eq_ignore_ascii_case(b".git")
+}
+
 pub(crate) fn linked(meta: &Metadata) -> bool {
     #[cfg(windows)]
     {
@@ -105,6 +109,8 @@ pub(crate) struct Package {
     pub label: String,
     pub scope: Scope,
     pub partial: bool,
+    pub header: manifest::Manifest,
+    pub manifest_metadata: Metadata,
 }
 
 pub(crate) struct Inventory {
@@ -207,7 +213,7 @@ impl<'a> Scan<'a> {
                 } else {
                     self.report.skip(label, "invalid_manifest");
                 }
-            } else if meta.is_dir() && filename != ".git" {
+            } else if meta.is_dir() && !git_marker(&filename) {
                 children.push(path);
             }
         }
@@ -285,6 +291,8 @@ impl<'a> Scan<'a> {
             label: label.to_owned(),
             scope: self.scope,
             partial: nested || uncertain,
+            header: meta,
+            manifest_metadata: initial.clone(),
         });
     }
 

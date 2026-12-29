@@ -14,7 +14,9 @@ const USAGE: &str = "Usage:
   priene doctor [--agent AGENT ... | --profile FILE ... | --all | --skills-dir DIR]
   priene explain NAME [--agent AGENT | --profile FILE | --skills-dir DIR] [--candidate DIR]
   priene compare (--from AGENT | --from-profile FILE | --from-dir DIR)
-                 (--to AGENT | --to-profile FILE | --to-dir DIR)
+                 (--to AGENT | --to-profile FILE | --to-dir DIR) [--files]
+  priene migrate --preview (--from AGENT | --from-profile FILE | --from-dir DIR)
+                         (--to AGENT | --to-profile FILE | --to-dir DIR) [--files]
   priene backup --from AGENT --skill DIR --out NEW_DIR [--apply]
   priene verify BACKUP_DIR [--expect-sha256 HEX] [--format text|json]
   priene passport export [--agent AGENT | --skills-dir DIR] [--out FILE] [--apply]
@@ -25,6 +27,7 @@ const USAGE: &str = "Usage:
   setup defaults to codex. list and doctor default to codex, claude-code and opencode.
   Combine --agent and --profile to select clients. --all selects built-ins only.
   Read-only JSON profiles are loaded only from files you explicitly select.
+  Migration previews never copy files. --files lists changed relative file names.
   Save passports and backups outside Git working trees and skill folders.
   Agents: codex, claude-code, opencode, antigravity, gemini-cli, github-copilot, hermes, orca";
 
@@ -40,6 +43,8 @@ struct Options {
     out: Option<PathBuf>,
     expected_sha256: Option<String>,
     apply: bool,
+    files: bool,
+    preview: bool,
 }
 
 fn profile(value: &OsStr) -> Result<Agent, &'static str> {
@@ -50,7 +55,7 @@ fn profile(value: &OsStr) -> Result<Agent, &'static str> {
 
 fn options(args: impl Iterator<Item = OsString>, command: &str) -> Result<Options, &'static str> {
     let inventory = matches!(command, "setup" | "list" | "doctor");
-    let compare = command == "compare";
+    let compare = matches!(command, "compare" | "migrate");
     let backup = command == "backup";
     let restore = command == "restore";
     let export = command == "export";
@@ -59,6 +64,14 @@ fn options(args: impl Iterator<Item = OsString>, command: &str) -> Result<Option
     let mut all = false;
     let mut args = args;
     while let Some(flag) = args.next() {
+        if command == "migrate" && flag == "--preview" && !parsed.preview {
+            parsed.preview = true;
+            continue;
+        }
+        if compare && flag == "--files" && !parsed.files {
+            parsed.files = true;
+            continue;
+        }
         if inventory && flag == "--all" && parsed.profiles.is_empty() {
             parsed.profiles = Agent::ALL.to_vec();
             all = true;
@@ -140,6 +153,9 @@ fn options(args: impl Iterator<Item = OsString>, command: &str) -> Result<Option
             _ => return Err("Unsupported or repeated option."),
         }
     }
+    if command == "migrate" && !parsed.preview {
+        return Err("Migration is read-only. Specify --preview.");
+    }
     Ok(parsed)
 }
 
@@ -183,7 +199,7 @@ fn run() -> Result<u8, &'static str> {
             let name = args.next().ok_or("Missing skill name.")?;
             Some(name.into_string().map_err(|_| "Invalid skill name.")?)
         }
-        "setup" | "list" | "doctor" | "compare" | "backup" | "export" => None,
+        "setup" | "list" | "doctor" | "compare" | "migrate" | "backup" | "export" => None,
         "verify" | "restore" | "check" | "diff" => {
             while let Some(file) = args.next_if(positional) {
                 files.push(PathBuf::from(file));
@@ -200,7 +216,7 @@ fn run() -> Result<u8, &'static str> {
         }
         _ => {
             return Err(
-                "Expected setup, list, doctor, explain, compare, passport, backup, verify or restore.",
+                "Expected setup, list, doctor, explain, compare, migrate, passport, backup, verify or restore.",
             );
         }
     };
@@ -279,7 +295,15 @@ fn run() -> Result<u8, &'static str> {
     } else {
         let from = opts.from.ok_or("Missing source profile.")?;
         let to = opts.to.ok_or("Missing target profile.")?;
-        let result = priene::compare(&from, &to, &context)?;
+        let result = priene::compare_packages(
+            &from,
+            &to,
+            &context,
+            priene::CompareOptions {
+                files: opts.files,
+                preview: opts.preview,
+            },
+        )?;
         Document::compare(&from, &to, result).write(stdout, json)
     };
     match written {
