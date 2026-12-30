@@ -604,17 +604,23 @@ The measurement script installs one executable in a temporary profile with an em
 
 ### Check a pilot build
 
-By default, `python -B tests/pilot_cases.py` uses the Priene executable in `target/release`. To test a downloaded build, [verify and extract the CLI ZIP](#use-a-portable-cli) first. Pass the trusted executable to the pilot script. A local Rust build is optional for this check.
+Both scripts use the executable in `target/release` by default. To check a downloaded build without compiling Rust, [verify and extract the CLI ZIP](#use-a-portable-cli) first. Run the following commands from the repository root, adjusting the path to the extracted file. The scripts run that program with your permissions, so use a build you trust.
 
 ```powershell
 python -B tests/pilot_cases.py --binary ".\priene-bin\priene.exe"
+python -B tests/release_check.py --binary ".\priene-bin\priene.exe"
 ```
 
 ```sh
 python3 -B tests/pilot_cases.py --binary "./priene-bin/priene"
+# Linux only, with GNU time and at least 600 MiB of temporary space
+python3 -B tests/release_check.py --binary "./priene-bin/priene"
 ```
 
-The script runs the selected program with your permissions. Use a build you trust and a temporary directory outside any Git checkout. The script copies the executable once and runs six cases in separate temporary profiles. It prints the reports only after all six match the expected diagnoses and synthetic paths. An invalid path stops the run.
+Each script takes one temporary copy of the selected executable. An invalid path stops the run.
+
+- `pilot_cases.py` runs six cases in separate temporary profiles outside any Git checkout. It prints the reports only after all six match the expected diagnoses and synthetic paths.
+- `release_check.py` runs the Windows or Linux measurements and recovery checks described above. The `sha256` value in `BENCH` identifies the extracted executable. The release checksum covers the ZIP file.
 
 Run `python -B tests/pilot_cases.py --codex` separately with an installed Codex CLI to check the corresponding skill names and scopes without starting a model session. Keep participant scores and CSV exports outside the checkout.
 

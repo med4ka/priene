@@ -1,6 +1,7 @@
 """Check the measurement protocol without requiring a Rust toolchain."""
 
 from contextlib import redirect_stderr, redirect_stdout
+import hashlib
 import io
 import json
 from pathlib import Path
@@ -14,6 +15,70 @@ import release_check as checks
 
 
 class ReleaseProtocol(unittest.TestCase):
+    def test_measurement_uses_the_same_selected_copy_for_every_launch(self):
+        with tempfile.TemporaryDirectory(prefix="release selection ") as temp:
+            candidate = Path(temp) / ("RC build " + checks.BINARY)
+            candidate.write_bytes(b"public build")
+            installed = set()
+
+            def compare(root, env, args):
+                path = root / "bin" / checks.BINARY
+                installed.add(path)
+                self.assertEqual(path.read_bytes(), b"public build")
+                self.assertEqual(env["PATH"], "")
+                candidate.write_bytes(b"replacement")
+                return {"rows": [{"status": "identical"}] * 100}, (12, 100)
+
+            out = io.StringIO()
+            peaks = dict(backup_peak=100, verify_peak=100, restore_peak=100)
+            with mock.patch.object(checks.sys, "platform", "linux"), \
+                 mock.patch.object(checks.platform, "platform", return_value="test"), \
+                 mock.patch.object(checks, "comparison_fixture"), \
+                 mock.patch.object(checks, "launch", side_effect=compare) as launch, \
+                 mock.patch.object(checks, "inventory_checks"), \
+                 mock.patch.object(checks, "recovery", return_value=peaks), redirect_stdout(out):
+                checks.main(["--binary", str(candidate)])
+            self.assertEqual(launch.call_count, 31)
+            self.assertEqual(len(installed), 1)
+            self.assertFalse(installed.pop().exists())
+            self.assertNotIn(str(candidate), out.getvalue())
+            summary = json.loads(out.getvalue().split("BENCH ", 1)[1])
+            self.assertEqual(summary["sha256"], hashlib.sha256(b"public build").hexdigest())
+
+    def test_measurement_rejects_an_invalid_selection_before_building_fixtures(self):
+        with tempfile.TemporaryDirectory() as temp, \
+             mock.patch.object(checks.sys, "platform", "linux"), \
+             mock.patch.object(checks, "comparison_fixture") as prepare:
+            for path in (Path(temp), Path(temp) / "absent"):
+                message = io.StringIO()
+                with redirect_stderr(message), self.assertRaises(SystemExit) as stopped:
+                    checks.main(["--binary", str(path)])
+                self.assertNotEqual(stopped.exception.code, 0)
+                self.assertIn("--binary", message.getvalue())
+                self.assertNotIn(temp, message.getvalue())
+            prepare.assert_not_called()
+
+    def test_failed_measurement_does_not_reprint_child_output(self):
+        with mock.patch.object(subprocess, "Popen") as process:
+            client = process.return_value.__enter__.return_value
+            client.communicate.return_value = (b"private output", b"private error")
+            client.returncode = 70
+            with self.assertRaisesRegex(RuntimeError, "70.*compare") as caught:
+                checks.launch(Path("."), {}, ["compare"])
+            self.assertNotIn("private", str(caught.exception))
+
+    def test_invalid_measurements_stop_without_printing_paths_or_report_values(self):
+        failures = (OSError("private"), subprocess.TimeoutExpired(["private"], 90),
+                    KeyError("private"), ValueError("private"), RuntimeError("Report mismatch"))
+        for error in failures:
+            message = io.StringIO()
+            with self.subTest(error=type(error)), mock.patch.object(checks.sys, "platform", "linux"), \
+                 mock.patch.object(checks, "measure", side_effect=error), redirect_stderr(message):
+                with self.assertRaises(SystemExit) as stopped:
+                    checks.main([])
+                self.assertNotEqual(stopped.exception.code, 0)
+                self.assertNotIn("private", message.getvalue())
+
     def test_p95_discards_first_launch_and_uses_rank_29(self):
         measurements = [(9999, 2000)] + [(ms, 1000) for ms in range(30, 0, -1)]
         summary = checks.summarize(measurements)

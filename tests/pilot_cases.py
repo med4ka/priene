@@ -3,12 +3,11 @@
 import argparse
 import json
 from pathlib import Path
-import shutil
 import subprocess
 import tempfile
 
 import baseline
-from release_check import BINARY, ROOT, require
+from release_check import require, stage_cli
 
 
 CASES = (("priene-release", "priene-publish"),
@@ -114,14 +113,7 @@ def main(argv=None):
                     continue
                 parser.error("Choose a temporary directory outside any Git checkout.")
 
-            binary = None
-            if not options.codex:
-                source = options.binary or ROOT / "target/release" / BINARY
-                if not source.is_file():
-                    parser.error("Choose a Priene executable with --binary or build the release CLI.")
-                # A rebuild during the pilot must not change the program between cases.
-                binary = stage / BINARY
-                shutil.copy(source, binary)
+            binary = None if options.codex else stage_cli(parser, options.binary, stage)
             reports = []
             for case, variants in enumerate(CASES):
                 for variant, name in enumerate(variants):
