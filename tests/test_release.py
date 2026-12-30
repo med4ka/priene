@@ -80,6 +80,18 @@ class PilotProtocol(unittest.TestCase):
             return stderr.getvalue()
         return [json.loads(line.removeprefix("PILOT ")) for line in stdout.getvalue().splitlines()]
 
+    @staticmethod
+    def response(name):
+        if name in ("priene-review", "priene-audit"):
+            text = (f"multiple: {name} (repo)\n"
+                    f"  match repo:/.agents/skills/{name}/SKILL.md\n"
+                    f"  match codex:/skills/{name}/SKILL.md")
+            return subprocess.CompletedProcess([], 2, text)
+        child_project = name in ("priene-release", "priene-publish")
+        boundary = "cwd_only" if child_project else "repo"
+        reason = "outside_scope" if child_project else "name_mismatch"
+        return subprocess.CompletedProcess([], 1, f"not_found: {name} ({boundary})\n  candidate {reason}")
+
     def test_one_snapshot_of_the_selected_binary_serves_all_six_cases(self):
         def run(command, **kwargs):
             binary, action, name, *_ = command
@@ -88,10 +100,7 @@ class PilotProtocol(unittest.TestCase):
             self.assertNotEqual(Path(binary), self.binary)
             self.assertEqual(Path(binary).read_bytes(), b"selected build")
             self.binary.write_bytes(b"later build")
-            if name in ("priene-review", "priene-audit"):
-                return subprocess.CompletedProcess(command, 2, f"multiple: {name} (repo)")
-            reason = "outside_scope" if name in ("priene-release", "priene-publish") else "name_mismatch"
-            return subprocess.CompletedProcess(command, 1, f"not_found: {name} (repo)\n  candidate {reason}")
+            return self.response(name)
 
         with mock.patch.object(pilot_cases.subprocess, "run", side_effect=run) as process:
             reports = self.run_pilot("--binary", str(self.binary))
@@ -112,6 +121,70 @@ class PilotProtocol(unittest.TestCase):
         with mock.patch.object(pilot_cases.baseline, "codex_skills") as client:
             self.run_pilot("--codex", "--binary", str(self.binary), success=False)
             client.assert_not_called()
+
+    def test_pilot_stops_before_a_client_can_scan_an_enclosing_checkout(self):
+        (self.root / ".git").write_text("gitdir: synthetic", encoding="utf-8")
+        with mock.patch.object(tempfile, "tempdir", str(self.root)), \
+             mock.patch.object(pilot_cases.subprocess, "run", side_effect=OSError) as process:
+            error = self.run_pilot("--binary", str(self.binary), success=False)
+        process.assert_not_called()
+        self.assertIn("outside", error)
+
+    def test_run_errors_never_echo_commands_or_local_filenames(self):
+        for error in (OSError(str(self.root)), subprocess.TimeoutExpired([str(self.binary)], 15),
+                      UnicodeDecodeError("utf-8", b"\xff", 0, 1, "invalid report")):
+            with self.subTest(error=type(error)), \
+                 mock.patch.object(pilot_cases.subprocess, "run", side_effect=error):
+                message = self.run_pilot("--binary", str(self.binary), success=False)
+                self.assertNotIn("Traceback", message)
+
+    def test_invalid_last_case_releases_no_partial_reports_or_private_paths(self):
+        for extra in ("/home/private-user/notes", "C:/private-user/file", r"C:\private-user\file",
+                      r"\\private-user\share", "repo:/../private-user", "\x1b[31mprivate-user"):
+            with self.subTest(extra=extra):
+                results = [self.response("priene-" + name) for name in
+                           ("release", "publish", "review", "audit", "format", "polish")]
+                results[-1].stdout += "\n  checked " + extra + " (read)"
+                with mock.patch.object(pilot_cases.subprocess, "run", side_effect=results) as run:
+                    error = self.run_pilot("--binary", str(self.binary), success=False)
+                self.assertEqual(run.call_count, 6)
+                self.assertNotIn("private-user", error)
+                self.assertIn("priene-polish", error)
+
+    def test_duplicate_case_must_show_both_copies(self):
+        name = "priene-review"
+        duplicate = self.response(name)
+        duplicate.stdout = duplicate.stdout.replace("codex:/skills", "repo:/.agents/skills")
+        with self.assertRaises(RuntimeError):
+            pilot_cases.checked_report(duplicate, 1, name)
+
+    def test_unexpected_boundary_or_extra_candidate_is_rejected(self):
+        name = "priene-release"
+        for report in (f"not_found: {name} (repo)\n  candidate outside_scope",
+                       self.response(name).stdout + "\n  candidate missing"):
+            with self.subTest(report=report), self.assertRaises(RuntimeError):
+                pilot_cases.checked_report(subprocess.CompletedProcess([], 1, report), 0, name)
+
+    def test_wrong_diagnosis_cannot_pass_by_mentioning_the_expected_reason(self):
+        output = subprocess.CompletedProcess([], 1, "not_found: other (repo)\n  candidate outside_scope")
+        with mock.patch.object(pilot_cases.subprocess, "run", return_value=output) as run:
+            self.run_pilot("--binary", str(self.binary), success=False)
+            self.assertEqual(run.call_count, 1)
+
+    def test_client_counts_alone_cannot_substitute_an_unrelated_skill(self):
+        external = ("priene-private", "repo", self.root / "SKILL.md")
+        with mock.patch.object(pilot_cases.baseline, "CODEX", "codex"), \
+             mock.patch.object(pilot_cases.baseline, "codex_skills",
+                               side_effect=[[], [], [external] * 2, [external] * 2, [external], [external]]):
+            error = self.run_pilot("--codex", success=False)
+        self.assertNotIn("priene-private", error)
+
+    def test_external_sources_are_filtered_regardless_of_reported_scope(self):
+        working = self.root / "project"
+        rows = [{"name": "priene-private", "scope": scope, "path": str(path / "SKILL.md")}
+                for scope in ("repo", "user", "system")
+                for path in (self.root / "outside", working / ".." / "outside")]
+        self.assertEqual(pilot_cases.baseline.fixture_skills(rows, working, self.root / "home"), [])
 
 
 if __name__ == "__main__":

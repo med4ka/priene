@@ -50,7 +50,7 @@ def profile(home):
 
 
 def fixture_skills(skills, cwd, home):
-    """Exclude external user installs from discovery tests and pilot reports."""
+    """Only accept paths within the disposable workspace and home, regardless of scope."""
     rows = []
     for skill in skills:
         name, scope = skill["name"], skill["scope"]
@@ -59,7 +59,7 @@ def fixture_skills(skills, cwd, home):
         path = Path(skill["path"])
         # On Windows, Codex can still read the real user's skills when HOME
         # points to a temporary profile. Keep scope errors inside the fixtures visible.
-        if scope == "user" and not (path.is_relative_to(home) or path.is_relative_to(cwd)):
+        if ".." in path.parts or not (path.is_relative_to(home) or path.is_relative_to(cwd)):
             continue
         rows.append((name, scope, path))
     return rows

@@ -15,6 +15,12 @@ priene-passport.json
 /priene-v*.zip
 /priene-v*.zip.sha256
 
+# Local pilot scores, including numbered downloads from browsers.
+priene-pilot.csv
+priene-pilot ([0-9]*).csv
+priene-pilot [0-9]*.csv
+priene-pilot-[0-9]*.csv
+
 __pycache__/
 *.py[cod]
 .venv/

@@ -617,9 +617,9 @@ python -B tests/pilot_cases.py --binary ".\priene-bin\priene.exe"
 python3 -B tests/pilot_cases.py --binary "./priene-bin/priene"
 ```
 
-The script copies the selected executable once, runs six synthetic cases in separate temporary profiles and prints the reports after all six succeed. An invalid path stops the run. The script executes the supplied program with your permissions, so only use a build you trust.
+The script runs the selected program with your permissions. Use a build you trust and a temporary directory outside any Git checkout. The script copies the executable once and runs six cases in separate temporary profiles. It prints the reports only after all six match the expected diagnoses and synthetic paths. An invalid path stops the run.
 
-Run `python -B tests/pilot_cases.py --codex` separately with an installed Codex CLI to capture the corresponding client listings without starting a model session.
+Run `python -B tests/pilot_cases.py --codex` separately with an installed Codex CLI to check the corresponding skill names and scopes without starting a model session. Keep participant scores and CSV exports outside the checkout.
 
 ## Reproduce the discovery checks
 
