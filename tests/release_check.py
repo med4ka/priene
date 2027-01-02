@@ -1,5 +1,6 @@
 """Measure the installed release executable in disposable Windows or Linux profiles."""
 
+import argparse
 import ctypes
 import hashlib
 import json
@@ -20,6 +21,19 @@ BINARY = "priene.exe" if os.name == "nt" else "priene"
 def require(condition, message):
     if not condition:
         raise RuntimeError(message)
+
+
+def stage_cli(parser, selected, directory):
+    """Use one copy per run, even if another build replaces the source during a check."""
+    source = ROOT / "target/release" / BINARY if selected is None else selected
+    target = directory / BINARY
+    try:
+        if not source.is_file():
+            parser.error("Choose a Priene executable with --binary or build the release CLI.")
+        shutil.copy(source, target)
+    except OSError:
+        parser.error("Could not copy the Priene executable into the temporary profile.")
+    return target
 
 
 def environment(root):
@@ -79,13 +93,13 @@ def launch(root, env, args, expected=0):
     with subprocess.Popen(command, env=env, cwd=root, stdout=subprocess.PIPE,
                           stderr=subprocess.PIPE) as proc:
         try:
-            output, errors = proc.communicate(timeout=90)
+            output, _ = proc.communicate(timeout=90)
         except subprocess.TimeoutExpired:
             proc.kill()
             proc.communicate()
             raise
         elapsed = round((time.perf_counter_ns() - start) / 1e6, 3)
-        require(proc.returncode == expected, f"Unexpected exit {proc.returncode} for {args[0]}: {errors!r} {output[:400]!r}")
+        require(proc.returncode == expected, f"Unexpected exit {proc.returncode} for {args[0]}")
         peak = windows_peak(proc) if os.name == "nt" else int(peak_file.read_text()) * 1024
     require(peak > 0, "The process did not return a memory measurement")
     report = json.loads(output)
@@ -171,16 +185,12 @@ def recovery(root, env):
             "restore_ms": restored[0], "restore_peak": restored[1]}
 
 
-def main():
-    if os.name != "nt" and sys.platform != "linux":
-        raise SystemExit("Release checks require Windows or Linux")
-    path = ROOT / "target/release" / BINARY
+def measure(parser, selected):
     with tempfile.TemporaryDirectory(prefix="priene release ") as temp:
-        root = Path(temp)
+        root = Path(temp).resolve()
         env = environment(root)
         (root / "bin").mkdir()
-        installed = root / "bin" / BINARY
-        shutil.copy2(path, installed)
+        installed = stage_cli(parser, selected, root / "bin")
         comparison_fixture(root / "project")
         samples = []
         for _ in range(31):
@@ -202,6 +212,25 @@ def main():
                 <= 64 * MIB, "Peak exceeds 64 MiB")
         if summary["p95_ms"] > 500:
             print("::warning::Warm p95 exceeded 500 ms on this host. Investigate before release.")
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    parser.add_argument("--binary", type=Path, metavar="PATH",
+                        help="Measure a trusted Priene executable instead of the local release build")
+    options = parser.parse_args(argv)
+    if os.name != "nt" and sys.platform != "linux":
+        parser.error("Release checks require Windows or Linux.")
+    try:
+        measure(parser, options.binary)
+    except subprocess.TimeoutExpired:
+        parser.error("A release check exceeded the 90-second time limit.")
+    except OSError:
+        parser.error("Check the executable, temporary space and platform measurement tools.")
+    except (ValueError, KeyError, IndexError, TypeError):
+        parser.error("Unexpected measurement data. Check the CLI version and measurement tools.")
+    except RuntimeError as error:
+        parser.error(str(error))
 
 
 if __name__ == "__main__":

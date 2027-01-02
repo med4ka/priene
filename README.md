@@ -11,7 +11,7 @@
 
 <p align="center">
   <a href="#install-the-skill">Install the skill</a> ·
-  <a href="https://github.com/med4ka/priene/releases/tag/v0.1.0">Download v0.1.0 (pre-release)</a> ·
+  <a href="https://github.com/med4ka/priene/releases/tag/v0.2.0">Download v0.2.0</a> ·
   <a href="#try-the-demo">Try the demo</a> ·
   <a href="#build-the-rust-cli">Build the CLI</a> ·
   <a href="#contributing">Contribute</a> ·
@@ -26,7 +26,9 @@ Priene checks project and personal folders. For example, it can show that `relea
 
 ## Try the demo
 
-Run `priene demo` with **0.2.0-rc.1** to try a migration without an agent account or personal skills. The [v0.1.0 download](https://github.com/med4ka/priene/releases/tag/v0.1.0) predates the demo. From a checkout with Rust 1.85 or newer, run this command.
+Run `priene demo` to preview a migration using three sample skills. You can [download the portable CLI](#use-a-portable-cli) and run it without installing Rust, connecting an agent or using any personal skills.
+
+Already have the repository and Rust 1.85 or newer? Run the demo from the checkout.
 
 ```sh
 cargo run --locked -- demo
@@ -42,17 +44,17 @@ The optional [Rust CLI](src) works locally and never runs package scripts. [Inst
 
 | Question | Command |
 | --- | --- |
-| Can my terminal find Priene and can my agent see its skill? | [`priene setup`](#check-your-setup) on `main` |
+| Can my terminal find Priene and can my agent see its skill? | [`priene setup`](#check-your-setup) |
 | Which agents can find a copy on disk? | [`priene list`](#find-skills-from-the-terminal) |
 | Which IDs appear twice or have metadata problems? | [`priene doctor`](#find-skills-from-the-terminal) |
 | Why is one skill missing? | [`priene explain`](#check-one-skill) |
 | Which copies differ between two agents? | [`priene compare`](#compare-two-collections) |
-| What should I check before switching agents? | [`priene migrate --preview`](#preview-a-migration) in the development CLI |
+| What should I check before switching agents? | [`priene migrate --preview`](#preview-a-migration) |
 | What changed since I last checked? | [`priene passport`](#track-changes-with-a-skill-passport) |
 | How do I move a skill to Codex, Claude Code or OpenCode? | [`priene backup`](#back-up-one-skill) and [`priene restore`](#restore-a-backup) |
 | Did my backup survive a transfer? | [`priene verify`](#verify-a-backup) |
 
-**Using a different agent?** Try [a JSON profile](#inspect-another-agent) for Junie CLI, Kiro, Cline or your own client. Profiles and `setup` require the development CLI on `main`. For the published ZIPs, follow the [v0.1.0 guide](https://github.com/med4ka/priene/blob/v0.1.0/README.md).
+**Using a different agent?** Try [a JSON profile](#inspect-another-agent) for Junie CLI, Kiro, Cline or your own client. The demo, profiles, `setup` and migration preview are available in v0.2.0. For the original release, see the [v0.1.0 guide](https://github.com/med4ka/priene/blob/v0.1.0/README.md).
 
 ## Use Priene in a coding agent
 
@@ -79,7 +81,7 @@ git clone https://github.com/med4ka/priene.git
 cd priene
 ```
 
-If you already have a verified `priene-v0.1.0-skill.zip`, extract it into an empty directory and copy its `priene` folder to one destination below. The ZIP includes `SKILL.md`, `agents/openai.yaml` and `LICENSE`. The shell examples use the Git checkout.
+For an installation without Git, download [the skill ZIP](https://github.com/med4ka/priene/releases/download/v0.2.0/priene-v0.2.0-skill.zip) and its [checksum](https://github.com/med4ka/priene/releases/download/v0.2.0/priene-v0.2.0-skill.zip.sha256). Verify the ZIP, extract it into an empty directory and copy its `priene` folder to one destination below. The ZIP contains `SKILL.md`, `agents/openai.yaml` and `LICENSE`. The shell examples use the Git checkout.
 
 Choose **one** destination per agent. Project paths start at the root of the project you want to inspect. Personal paths apply across projects on this machine. `~` means your home folder.
 
@@ -182,21 +184,14 @@ Run the line for the agent you installed. A `found` result confirms a local file
 
 The Rust crate lives at the repository root. [Cargo.toml](Cargo.toml) defines the package, [src/main.rs](src/main.rs) handles terminal commands and [src/lib.rs](src/lib.rs) exposes the library. [src/passport.rs](src/passport.rs) handles inventory snapshots and comparisons.
 
-With [Rust and Cargo](https://rustup.rs/) 1.85 or newer, choose one version. For the demo, migration preview and custom profiles, build the candidate from `main`.
+With [Rust and Cargo](https://rustup.rs/) 1.85 or newer, you can build the same tagged release as the portable downloads.
 
 ```sh
-cargo install --locked --git https://github.com/med4ka/priene.git --branch main priene
+cargo install --locked --git https://github.com/med4ka/priene.git --tag v0.2.0 priene
 priene --version
 ```
 
-For **0.2.0-rc.1** testing, check that `priene --version` matches the candidate. After a successful [main build](https://github.com/med4ka/priene/actions/workflows/ci.yml?query=branch%3Amain), signed-in GitHub users can also open the run and download the artifact for their platform while it is retained. Unpack the outer artifact first, then verify the matching ZIP and its checksum as described [below](#use-a-portable-cli). Use the version in your downloaded file names.
-
-To reproduce the original tagged pre-release, use the following command.
-
-```sh
-cargo install --locked --git https://github.com/med4ka/priene.git --tag v0.1.0 priene
-priene --version
-```
+Expect `priene 0.2.0`. To try ongoing development, replace `--tag v0.2.0` with `--branch main`.
 
 If you already cloned the repository, use `cargo install --path . --locked` instead. Include Cargo's bin directory on your PATH. To try the CLI from the checkout without installing it globally, run these commands.
 
@@ -209,21 +204,21 @@ Look for `priene` in the `custom` profile. To run the executable directly, use `
 
 ### Use a portable CLI
 
-Choose the ZIP for your computer from the [v0.1.0 pre-release](https://github.com/med4ka/priene/releases/tag/v0.1.0) or [build your own](#verify-a-release-candidate). The executable works without Rust, Python, Node or Git on your PATH.
+Choose your computer in the table and download both files from [Priene v0.2.0](https://github.com/med4ka/priene/releases/tag/v0.2.0). The CLI runs without Rust, Python, Node or Git.
 
-| Computer | CLI ZIP suffix |
-| --- | --- |
-| Windows x64 | `x86_64-pc-windows-msvc.zip` |
-| Linux x64 with glibc | `x86_64-unknown-linux-gnu.zip` |
-| Mac with Apple silicon | `aarch64-apple-darwin.zip` |
-| Mac with Intel processor | `x86_64-apple-darwin.zip` |
+| Computer | CLI ZIP | SHA-256 |
+| --- | --- | --- |
+| Windows x64 | [`x86_64-pc-windows-msvc.zip`](https://github.com/med4ka/priene/releases/download/v0.2.0/priene-v0.2.0-x86_64-pc-windows-msvc.zip) | [Checksum](https://github.com/med4ka/priene/releases/download/v0.2.0/priene-v0.2.0-x86_64-pc-windows-msvc.zip.sha256) |
+| Linux x64 with glibc | [`x86_64-unknown-linux-gnu.zip`](https://github.com/med4ka/priene/releases/download/v0.2.0/priene-v0.2.0-x86_64-unknown-linux-gnu.zip) | [Checksum](https://github.com/med4ka/priene/releases/download/v0.2.0/priene-v0.2.0-x86_64-unknown-linux-gnu.zip.sha256) |
+| Mac with Apple silicon | [`aarch64-apple-darwin.zip`](https://github.com/med4ka/priene/releases/download/v0.2.0/priene-v0.2.0-aarch64-apple-darwin.zip) | [Checksum](https://github.com/med4ka/priene/releases/download/v0.2.0/priene-v0.2.0-aarch64-apple-darwin.zip.sha256) |
+| Mac with Intel processor | [`x86_64-apple-darwin.zip`](https://github.com/med4ka/priene/releases/download/v0.2.0/priene-v0.2.0-x86_64-apple-darwin.zip) | [Checksum](https://github.com/med4ka/priene/releases/download/v0.2.0/priene-v0.2.0-x86_64-apple-darwin.zip.sha256) |
 
-Keep the ZIP and its matching `.zip.sha256` together. Verify the digest against the trusted build log before running the executable. A checksum can detect a damaged download. Anyone who can replace both files can also replace the checksum. The pre-release binaries have no publisher signature. Keep the included `LICENSE` and `THIRD-PARTY-NOTICES.txt` with any copies you distribute.
+Keep the ZIP and its matching `.zip.sha256` together. Open **Verified build** in the [release notes](https://github.com/med4ka/priene/releases/tag/v0.2.0) and compare the digest with the build log before running the executable. A checksum can detect a damaged download. Anyone who can replace both files can also replace the checksum. The binaries have no publisher signature. Keep the included `LICENSE` and `THIRD-PARTY-NOTICES.txt` with any copies you distribute.
 
 **Windows PowerShell** from the folder containing the ZIP. Change the filename to match your build.
 
 ```powershell
-$zip = 'priene-v0.1.0-x86_64-pc-windows-msvc.zip'
+$zip = 'priene-v0.2.0-x86_64-pc-windows-msvc.zip'
 $expected = (Get-Content -LiteralPath "$zip.sha256" -Raw -ErrorAction Stop).Split(' ')[0]
 if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -ne $expected) { throw 'Checksum mismatch' }
 if (Test-Path -LiteralPath './priene-bin') { throw 'Choose a new extraction folder' }
@@ -234,7 +229,7 @@ Expand-Archive -LiteralPath $zip -DestinationPath './priene-bin' -ErrorAction St
 **Linux or macOS** from the folder containing the ZIP. Replace the Linux filename with the matching one for your Mac.
 
 ```sh
-zip=priene-v0.1.0-x86_64-unknown-linux-gnu.zip
+zip=priene-v0.2.0-x86_64-unknown-linux-gnu.zip
 if [ "$(uname -s)" = Darwin ]; then
   shasum -a 256 -c "$zip.sha256"
 else
@@ -246,17 +241,19 @@ fi &&
   ./priene-bin/priene --version
 ```
 
-Expect `priene 0.1.0`. Move the executable into a trusted personal bin directory on your PATH, outside the project being inspected. Open a new terminal and run `priene --help`. To remove the portable CLI, delete that executable. Your skill folders and backups stay in place.
+Expect `priene 0.2.0`. Try `.\priene-bin\priene.exe demo` in PowerShell or `./priene-bin/priene demo` on macOS and Linux. The example conflict is intentional.
+
+For regular use, move the executable into a trusted personal bin directory on your PATH, outside the project being inspected. Open a new terminal and run `priene --help`. To remove the portable CLI, delete that executable. Your skill folders and backups stay in place.
 
 ## Check your setup
 
-The agent skill and the Rust CLI are installed separately. If your agent loads the skill but the terminal cannot find Priene, run this check from a trusted checkout of `main`. It works even when Priene is missing from PATH.
+The agent skill and the Rust CLI are installed separately. If Priene is missing from PATH, use the extracted CLI directly or run this check from a trusted source checkout with Cargo.
 
 ```sh
 cargo run --locked -- setup --agent codex
 ```
 
-With the development CLI installed, use `priene setup` for Codex or select the clients you use.
+With the CLI on PATH, run `priene setup` for Codex or select the clients you use.
 
 ```sh
 priene setup --agent claude-code --agent opencode
@@ -269,7 +266,7 @@ Each profile reports a separate skill result. `found` means one package matched.
 
 ## Inspect another agent
 
-For one folder, use `priene list --skills-dir PATH` with the directory containing the skill packages. For multiple roots, use the development CLI with a local JSON file. Cargo installs the executable separately from the [example profiles](profiles) in this checkout.
+For one folder, use `priene list --skills-dir PATH` with the directory containing the skill packages. For multiple roots, use a local JSON file. The [example profiles](profiles) live in the repository. Run these examples from the checkout or adjust the paths to your copies.
 
 ```sh
 priene list --agent codex --profile profiles/kiro.json --profile profiles/cline.json
@@ -367,7 +364,7 @@ A comparison reads local package files including hidden files. It skips links, a
 
 ### Inspect a conflict
 
-With the development CLI, check `priene --help` for `--files` and `migrate --preview`. The v0.1.0 binaries lack both options.
+Check `priene --help` for `--files` and `migrate --preview`. The v0.1.0 binaries lack both options.
 
 ```sh
 priene compare --from claude-code --to codex --files
@@ -438,7 +435,7 @@ priene passport check ./private/before.json --agent codex --cwd ./new
 
 Both commands default to `codex` and `priene-passport.json`. The shell's working directory determines where relative file paths resolve. `--cwd` selects the project to scan. If your terminal is inside a checkout, pass an absolute path outside it with `--out`. Output paths cannot contain `..` segments.
 
-The development CLI on `main` checks each parent directory for a `.git` file or directory. If it finds one, both preview and save return `unsafe_destination` (exit 3), even for ignored paths. Choose a private folder outside the checkout and preview again. The v0.1.0 release lacks this check. Existing passports remain readable with `check` and `diff`.
+The v0.2.0 CLI checks each parent directory for a `.git` file or directory. If it finds one, both preview and save return `unsafe_destination` (exit 3), even for ignored paths. Choose a private folder outside the checkout and preview again. The v0.1.0 release lacks this check. Existing passports remain readable with `check` and `diff`.
 
 Select the same profile to check for local edits, a different profile to check a move, or `--skills-dir DIR` for one custom collection. Client IDs can differ across profiles. If you already saved two passports, compare them without scanning live folders.
 
@@ -591,7 +588,7 @@ python -B tests/package_release.py --output target/dist
 
 The [packaging check](tests/package_release.py) builds with `--locked`, extracts the CLI and skill into a temporary profile, checks the CLI version and help with an empty PATH, runs the demo against its expected sample conflict and looks up `priene` in the extracted package. It writes two ZIPs and a SHA-256 file for each. To test the skill separately, copy only the extracted skill into a disposable project and check the client picker.
 
-[Priene CI](.github/workflows/ci.yml) verifies native builds on Windows, Ubuntu and both Mac architectures. Pushes to `main` retain verified packages for three days. To inspect a build on another branch, [run CI manually](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow) with `keep_candidates` selected. The [pre-release workflow](.github/workflows/prerelease.yml) runs only when a version tag such as `v0.1.0` or `v0.2.0-rc.1` is pushed. It requires a successful push build of the same commit on `main` and verifies all checksums and matching skill archives before uploading the files.
+[Priene CI](.github/workflows/ci.yml) verifies native builds on Windows, Ubuntu and both Mac architectures. Pushes to `main` retain verified packages for three days. To inspect a build on another branch, [run CI manually](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow) with `keep_candidates` selected. The [release workflow](.github/workflows/prerelease.yml) publishes `vX.Y.Z-rc.N` as a pre-release and `vX.Y.Z` as a regular release. It requires a successful push build of the same commit on `main` and verifies all checksums and matching skill archives before uploading the files.
 
 On Windows and Linux, run these checks from the checkout using Python 3.10 or newer after building the release binary. Linux measurements require GNU time at `/usr/bin/time`. Allow at least 600 MiB of temporary space.
 
@@ -605,7 +602,27 @@ The measurement script installs one executable in a temporary profile with an em
 
 `SAMPLES` contains elapsed milliseconds and peak bytes per comparison. `BENCH` contains the executable size and digest, timing and peak memory for each operation. Machine-specific results are evidence for that run. The initial goals are a binary of at most 10 MiB, warm p95 of at most 500 ms and peak memory of at most 64 MiB.
 
-The pilot script prints six synthetic reports. Use `python -B tests/pilot_cases.py --codex` with an installed Codex CLI to capture the corresponding client listings without starting a model session.
+### Check a pilot build
+
+Both scripts use the executable in `target/release` by default. To check a downloaded build without compiling Rust, [verify and extract the CLI ZIP](#use-a-portable-cli) first. Run the following commands from the repository root, adjusting the path to the extracted file. The scripts run that program with your permissions, so use a build you trust.
+
+```powershell
+python -B tests/pilot_cases.py --binary ".\priene-bin\priene.exe"
+python -B tests/release_check.py --binary ".\priene-bin\priene.exe"
+```
+
+```sh
+python3 -B tests/pilot_cases.py --binary "./priene-bin/priene"
+# Linux only, with GNU time and at least 600 MiB of temporary space
+python3 -B tests/release_check.py --binary "./priene-bin/priene"
+```
+
+Each script takes one temporary copy of the selected executable. An invalid path stops the run.
+
+- `pilot_cases.py` runs six cases in separate temporary profiles outside any Git checkout. It prints the reports only after all six match the expected diagnoses and synthetic paths.
+- `release_check.py` runs the Windows or Linux measurements and recovery checks described above. The `sha256` value in `BENCH` identifies the extracted executable. The release checksum covers the ZIP file.
+
+Run `python -B tests/pilot_cases.py --codex` separately with an installed Codex CLI to check the corresponding skill names and scopes without starting a model session. Keep participant scores and CSV exports outside the checkout.
 
 ## Reproduce the discovery checks
 
