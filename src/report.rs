@@ -45,6 +45,12 @@ impl NextStep {
 #[derive(Serialize)]
 #[serde(tag = "command", rename_all = "lowercase")]
 enum Details {
+    Quick {
+        detected: Vec<String>,
+        shared_roots: usize,
+        skill_ids: usize,
+        duplicate_groups: usize,
+    },
     Setup {
         version: &'static str,
         path_status: &'static str,
@@ -310,6 +316,25 @@ impl Document {
 
     fn text(&self, out: &mut impl Write) -> io::Result<()> {
         match &self.details {
+            Details::Quick {
+                detected,
+                shared_roots,
+                skill_ids,
+                duplicate_groups,
+            } => {
+                writeln!(out, "Quick check ({})", self.status)?;
+                let names = if detected.is_empty() {
+                    "none observed".to_owned()
+                } else {
+                    detected.join(", ")
+                };
+                writeln!(out, "  Agent-specific folders: {names}")?;
+                writeln!(
+                    out,
+                    "  Shared roots: {shared_roots}  Skill IDs: {skill_ids}  Duplicate groups: {duplicate_groups}"
+                )?;
+                writeln!(out, "Folders do not confirm installation or activation.")?;
+            }
             Details::Setup {
                 version,
                 path_status,

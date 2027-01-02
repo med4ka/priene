@@ -43,11 +43,21 @@ impl Summary {
 
 fn explanation(reason: &str) -> &'static str {
     match reason {
-        "duplicate_source" => "Multiple source packages use this ID.",
-        "projected_id_collision" => "Different source IDs would become the same destination ID.",
-        "multiple_targets" => "Several destination packages match.",
-        "id_mismatch" => "The source and destination IDs differ.",
-        "scope_mismatch" => "The copies apply to different scopes or project depths.",
+        "duplicate_source" => {
+            "Multiple source packages use this ID. Run priene doctor on the source profile before choosing a copy."
+        }
+        "projected_id_collision" => {
+            "Different source IDs would become the same destination ID. Choose distinct IDs before migrating."
+        }
+        "multiple_targets" => {
+            "Several destination packages match. Check each location and preserve local edits."
+        }
+        "id_mismatch" => {
+            "The source and destination IDs differ. Compare the folder and manifest names."
+        }
+        "scope_mismatch" => {
+            "The copies apply to different scopes or project depths. Confirm who should see each copy."
+        }
         "content_mismatch" => "The packages have different files or file contents.",
         "target_id_missing" => "The destination needs a valid skill ID. Check the manifest name.",
         "target_id_change" => "Check the destination ID against the folder and manifest name.",
@@ -81,6 +91,15 @@ pub(super) fn rows(out: &mut impl Write, rows: &[Row]) -> io::Result<()> {
         if let Some(n) = row.omitted_files {
             writeln!(out, "    {n} more file differences omitted.")?;
         }
+    }
+    if rows
+        .iter()
+        .any(|row| row.files.is_none() && row.reasons.contains(&"content_mismatch"))
+    {
+        writeln!(
+            out,
+            "Add --files to see changed file names before choosing a copy."
+        )?;
     }
     Ok(())
 }

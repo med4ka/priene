@@ -237,7 +237,10 @@ fn conflicts_explain_ambiguity_without_selecting_a_copy() {
         assert_eq!(row["targets"].as_array().unwrap().len(), 2);
         assert!(row.get("files").is_none());
     }
-    assert!(compare(&w, "claude-code", "codex", 2).contains("duplicate_source"));
+    let text = compare(&w, "claude-code", "codex", 2);
+    assert!(text.contains("duplicate_source"));
+    assert!(text.contains("priene doctor"));
+    assert!(!text.contains("--files"));
 }
 
 #[test]
