@@ -289,16 +289,40 @@ pub fn compare_packages(
             projected.entry(id).or_default().insert(&package.id);
         }
     }
+    // A package can match by original ID, projected ID and folder simultaneously.
+    // Keep discovery positions so a union preserves the report order.
+    let mut by_id = BTreeMap::new();
+    let mut by_folder = BTreeMap::new();
+    for (index, target_package) in target.packages.iter().enumerate() {
+        by_id
+            .entry(target_package.id.as_str())
+            .or_insert_with(Vec::new)
+            .push(index);
+        by_folder
+            .entry(target_package.dir.file_name())
+            .or_insert_with(Vec::new)
+            .push(index);
+    }
     for (package, predicted) in source.packages.iter().zip(projections) {
         let ambiguous = counts[&package.id] > 1;
-        let matches: Vec<_> = target
-            .packages
-            .iter()
-            .filter(|p| {
-                p.id == package.id
-                    || predicted == Some(p.id.as_str())
-                    || p.dir.file_name() == package.dir.file_name()
-            })
+        let mut positions = Vec::new();
+        if let Some(found) = by_id.get(package.id.as_str()) {
+            positions.extend_from_slice(found);
+        }
+        if let Some(found) = predicted
+            .filter(|id| *id != package.id)
+            .and_then(|id| by_id.get(id))
+        {
+            positions.extend_from_slice(found);
+        }
+        if let Some(found) = by_folder.get(&package.dir.file_name()) {
+            positions.extend_from_slice(found);
+        }
+        positions.sort_unstable();
+        positions.dedup();
+        let matches: Vec<_> = positions
+            .into_iter()
+            .map(|index| &target.packages[index])
             .collect();
         let mut row = Row {
             status: "incomplete",
