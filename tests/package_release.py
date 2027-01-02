@@ -100,6 +100,11 @@ def smoke_test(cli, skill, version):
 
         require(run("--version").strip() == f"priene {version}", "CLI version mismatch")
         require("--version" in run("--help"), "Missing version help")
+        (root / "empty/.git").mkdir(parents=True)
+        quick = json.loads(run("quick", "--cwd", "empty", "--format", "json"))
+        require(quick["command"] == "quick" and quick["status"] == "empty"
+                and quick["skill_ids"] == 0 and not quick["activation_checked"],
+                "Unexpected quick check in an empty project")
         demo = run("demo")
         require("1 available  1 source only  1 conflict  0 incomplete" in demo and
                 "modified scripts/render.py" in demo and "claude_skill_dir" in demo and

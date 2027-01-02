@@ -8,7 +8,7 @@ someone else can reproduce. English and Indonesian reports are welcome.
 Try the migration demo
 ----------------------
 
-Run ``priene demo`` with Priene 0.2.0. From a checkout with Rust,
+Run ``priene demo`` with Priene 0.3.0. From a checkout with Rust,
 use ``cargo run --locked -- demo``. It creates a temporary project and
 removes it after comparing the sample packages. You can run it without
 installing an agent or signing in.
