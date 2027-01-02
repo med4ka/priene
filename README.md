@@ -11,7 +11,7 @@
 
 <p align="center">
   <a href="#install-the-skill">Install the skill</a> ·
-  <a href="https://github.com/med4ka/priene/releases/tag/v0.2.0">Download v0.2.0</a> ·
+  <a href="https://github.com/med4ka/priene/releases/tag/v0.3.0">Download v0.3.0</a> ·
   <a href="#try-the-demo">Try the demo</a> ·
   <a href="#build-the-rust-cli">Build the CLI</a> ·
   <a href="#contributing">Contribute</a> ·
@@ -23,6 +23,26 @@ Install the [agent skill](skills/priene) for [Claude Code](#claude-code), [OpenC
 > I switched from Claude Code to Codex. Why is my `release-notes` skill missing? Check both locations without changing any files.
 
 Priene checks project and personal folders. For example, it can show that `release-notes` is still in `.claude/skills/` while Codex looks in `.agents/skills/` for project skills.
+
+## Start with a quick check
+
+Run `priene` in a terminal and choose a number. You can check all eight built-in profiles, list skills, preview a migration or try the sample project. The menu runs one action and exits. Type `q` to cancel. Use `priene interactive` to open it explicitly. With redirected input or output, a bare invocation keeps its usage error (64).
+
+For a direct check, run these commands from the project directory.
+
+```sh
+priene quick
+priene quick --format json
+```
+
+The check reads local folders. An agent-specific folder can exist even if the client is no longer installed. Shared `.agents/skills` roots count separately. A compatible client reading another client's folders does not establish a separate installation.
+
+- **Empty** ? Try `priene demo` or select the project with `--cwd DIR`.
+- **Clear** ? Use `priene list --all` to inspect the locations behind the counts.
+- **Review** ? Use `priene doctor --all` to inspect warnings and repeated IDs within each profile. One shared package can be visible to several profiles.
+- **Incomplete** ? Resolve skipped locations before treating any skill as missing.
+
+Quick Check counts distinct IDs across profiles. It does not compare package contents. For a conflict between two agents, choose the migration preview and keep both copies. Add `--files` to the corresponding [preview command](#preview-a-migration) to inspect changed file names.
 
 ## Try the demo
 
@@ -54,7 +74,7 @@ The optional [Rust CLI](src) works locally and never runs package scripts. [Inst
 | How do I move a skill to Codex, Claude Code or OpenCode? | [`priene backup`](#back-up-one-skill) and [`priene restore`](#restore-a-backup) |
 | Did my backup survive a transfer? | [`priene verify`](#verify-a-backup) |
 
-**Using a different agent?** Try [a JSON profile](#inspect-another-agent) for Junie CLI, Kiro, Cline or your own client. The demo, profiles, `setup` and migration preview are available in v0.2.0. For the original release, see the [v0.1.0 guide](https://github.com/med4ka/priene/blob/v0.1.0/README.md).
+**Using a different agent?** Try [a JSON profile](#inspect-another-agent) for Junie CLI, Kiro, Cline or your own client. The menu and Quick Check require v0.3.0 or newer. For the original release, see the [v0.1.0 guide](https://github.com/med4ka/priene/blob/v0.1.0/README.md).
 
 ## Use Priene in a coding agent
 
@@ -81,7 +101,7 @@ git clone https://github.com/med4ka/priene.git
 cd priene
 ```
 
-For an installation without Git, download [the skill ZIP](https://github.com/med4ka/priene/releases/download/v0.2.0/priene-v0.2.0-skill.zip) and its [checksum](https://github.com/med4ka/priene/releases/download/v0.2.0/priene-v0.2.0-skill.zip.sha256). Verify the ZIP, extract it into an empty directory and copy its `priene` folder to one destination below. The ZIP contains `SKILL.md`, `agents/openai.yaml` and `LICENSE`. The shell examples use the Git checkout.
+For an installation without Git, download [the skill ZIP](https://github.com/med4ka/priene/releases/download/v0.3.0/priene-v0.3.0-skill.zip) and its [checksum](https://github.com/med4ka/priene/releases/download/v0.3.0/priene-v0.3.0-skill.zip.sha256). Verify the ZIP, extract it into an empty directory and copy its `priene` folder to one destination below. The ZIP contains `SKILL.md`, `agents/openai.yaml` and `LICENSE`. The shell examples use the Git checkout.
 
 Choose **one** destination per agent. Project paths start at the root of the project you want to inspect. Personal paths apply across projects on this machine. `~` means your home folder.
 
@@ -187,11 +207,11 @@ The Rust crate lives at the repository root. [Cargo.toml](Cargo.toml) defines th
 With [Rust and Cargo](https://rustup.rs/) 1.85 or newer, you can build the same tagged release as the portable downloads.
 
 ```sh
-cargo install --locked --git https://github.com/med4ka/priene.git --tag v0.2.0 priene
+cargo install --locked --git https://github.com/med4ka/priene.git --tag v0.3.0 priene
 priene --version
 ```
 
-Expect `priene 0.2.0`. To try ongoing development, replace `--tag v0.2.0` with `--branch main`.
+Expect `priene 0.3.0`. To try ongoing development, replace `--tag v0.3.0` with `--branch main`.
 
 If you already cloned the repository, use `cargo install --path . --locked` instead. Include Cargo's bin directory on your PATH. To try the CLI from the checkout without installing it globally, run these commands.
 
@@ -204,21 +224,21 @@ Look for `priene` in the `custom` profile. To run the executable directly, use `
 
 ### Use a portable CLI
 
-Choose your computer in the table and download both files from [Priene v0.2.0](https://github.com/med4ka/priene/releases/tag/v0.2.0). The CLI runs without Rust, Python, Node or Git.
+Choose your computer in the table and download both files from [Priene v0.3.0](https://github.com/med4ka/priene/releases/tag/v0.3.0). The CLI runs without Rust, Python, Node or Git.
 
 | Computer | CLI ZIP | SHA-256 |
 | --- | --- | --- |
-| Windows x64 | [`x86_64-pc-windows-msvc.zip`](https://github.com/med4ka/priene/releases/download/v0.2.0/priene-v0.2.0-x86_64-pc-windows-msvc.zip) | [Checksum](https://github.com/med4ka/priene/releases/download/v0.2.0/priene-v0.2.0-x86_64-pc-windows-msvc.zip.sha256) |
-| Linux x64 with glibc | [`x86_64-unknown-linux-gnu.zip`](https://github.com/med4ka/priene/releases/download/v0.2.0/priene-v0.2.0-x86_64-unknown-linux-gnu.zip) | [Checksum](https://github.com/med4ka/priene/releases/download/v0.2.0/priene-v0.2.0-x86_64-unknown-linux-gnu.zip.sha256) |
-| Mac with Apple silicon | [`aarch64-apple-darwin.zip`](https://github.com/med4ka/priene/releases/download/v0.2.0/priene-v0.2.0-aarch64-apple-darwin.zip) | [Checksum](https://github.com/med4ka/priene/releases/download/v0.2.0/priene-v0.2.0-aarch64-apple-darwin.zip.sha256) |
-| Mac with Intel processor | [`x86_64-apple-darwin.zip`](https://github.com/med4ka/priene/releases/download/v0.2.0/priene-v0.2.0-x86_64-apple-darwin.zip) | [Checksum](https://github.com/med4ka/priene/releases/download/v0.2.0/priene-v0.2.0-x86_64-apple-darwin.zip.sha256) |
+| Windows x64 | [`x86_64-pc-windows-msvc.zip`](https://github.com/med4ka/priene/releases/download/v0.3.0/priene-v0.3.0-x86_64-pc-windows-msvc.zip) | [Checksum](https://github.com/med4ka/priene/releases/download/v0.3.0/priene-v0.3.0-x86_64-pc-windows-msvc.zip.sha256) |
+| Linux x64 with glibc | [`x86_64-unknown-linux-gnu.zip`](https://github.com/med4ka/priene/releases/download/v0.3.0/priene-v0.3.0-x86_64-unknown-linux-gnu.zip) | [Checksum](https://github.com/med4ka/priene/releases/download/v0.3.0/priene-v0.3.0-x86_64-unknown-linux-gnu.zip.sha256) |
+| Mac with Apple silicon | [`aarch64-apple-darwin.zip`](https://github.com/med4ka/priene/releases/download/v0.3.0/priene-v0.3.0-aarch64-apple-darwin.zip) | [Checksum](https://github.com/med4ka/priene/releases/download/v0.3.0/priene-v0.3.0-aarch64-apple-darwin.zip.sha256) |
+| Mac with Intel processor | [`x86_64-apple-darwin.zip`](https://github.com/med4ka/priene/releases/download/v0.3.0/priene-v0.3.0-x86_64-apple-darwin.zip) | [Checksum](https://github.com/med4ka/priene/releases/download/v0.3.0/priene-v0.3.0-x86_64-apple-darwin.zip.sha256) |
 
-Keep the ZIP and its matching `.zip.sha256` together. Open **Verified build** in the [release notes](https://github.com/med4ka/priene/releases/tag/v0.2.0) and compare the digest with the build log before running the executable. A checksum can detect a damaged download. Anyone who can replace both files can also replace the checksum. The binaries have no publisher signature. Keep the included `LICENSE` and `THIRD-PARTY-NOTICES.txt` with any copies you distribute.
+Keep the ZIP and its matching `.zip.sha256` together. Open **Verified build** in the [release notes](https://github.com/med4ka/priene/releases/tag/v0.3.0) and compare the digest with the build log before running the executable. A checksum can detect a damaged download. Anyone who can replace both files can also replace the checksum. The binaries have no publisher signature. Keep the included `LICENSE` and `THIRD-PARTY-NOTICES.txt` with any copies you distribute.
 
 **Windows PowerShell** from the folder containing the ZIP. Change the filename to match your build.
 
 ```powershell
-$zip = 'priene-v0.2.0-x86_64-pc-windows-msvc.zip'
+$zip = 'priene-v0.3.0-x86_64-pc-windows-msvc.zip'
 $expected = (Get-Content -LiteralPath "$zip.sha256" -Raw -ErrorAction Stop).Split(' ')[0]
 if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -ne $expected) { throw 'Checksum mismatch' }
 if (Test-Path -LiteralPath './priene-bin') { throw 'Choose a new extraction folder' }
@@ -229,7 +249,7 @@ Expand-Archive -LiteralPath $zip -DestinationPath './priene-bin' -ErrorAction St
 **Linux or macOS** from the folder containing the ZIP. Replace the Linux filename with the matching one for your Mac.
 
 ```sh
-zip=priene-v0.2.0-x86_64-unknown-linux-gnu.zip
+zip=priene-v0.3.0-x86_64-unknown-linux-gnu.zip
 if [ "$(uname -s)" = Darwin ]; then
   shasum -a 256 -c "$zip.sha256"
 else
@@ -241,7 +261,7 @@ fi &&
   ./priene-bin/priene --version
 ```
 
-Expect `priene 0.2.0`. Try `.\priene-bin\priene.exe demo` in PowerShell or `./priene-bin/priene demo` on macOS and Linux. The example conflict is intentional.
+Expect `priene 0.3.0`. Try `.\priene-bin\priene.exe demo` in PowerShell or `./priene-bin/priene demo` on macOS and Linux. The example conflict is intentional.
 
 For regular use, move the executable into a trusted personal bin directory on your PATH, outside the project being inspected. Open a new terminal and run `priene --help`. To remove the portable CLI, delete that executable. Your skill folders and backups stay in place.
 
@@ -435,7 +455,7 @@ priene passport check ./private/before.json --agent codex --cwd ./new
 
 Both commands default to `codex` and `priene-passport.json`. The shell's working directory determines where relative file paths resolve. `--cwd` selects the project to scan. If your terminal is inside a checkout, pass an absolute path outside it with `--out`. Output paths cannot contain `..` segments.
 
-The v0.2.0 CLI checks each parent directory for a `.git` file or directory. If it finds one, both preview and save return `unsafe_destination` (exit 3), even for ignored paths. Choose a private folder outside the checkout and preview again. The v0.1.0 release lacks this check. Existing passports remain readable with `check` and `diff`.
+The v0.3.0 CLI checks each parent directory for a `.git` file or directory. If it finds one, both preview and save return `unsafe_destination` (exit 3), even for ignored paths. Choose a private folder outside the checkout and preview again. The v0.1.0 release lacks this check. Existing passports remain readable with `check` and `diff`.
 
 Select the same profile to check for local edits, a different profile to check a move, or `--skills-dir DIR` for one custom collection. Client IDs can differ across profiles. If you already saved two passports, compare them without scanning live folders.
 
@@ -538,6 +558,7 @@ Capture stdout even on a nonzero exit. A completed check writes one JSON object 
 
 | Command | Status by exit code | Fields to inspect |
 | --- | --- | --- |
+| `quick` | 0 `empty` or `clear`, 2 `review`, 3 `incomplete` | `detected` (profiles with native folders), `shared_roots`, `skill_ids`, `duplicate_groups` and `warnings` |
 | `setup` | 0 `ready`, 2 `review`, 3 `incomplete` | `version`, `path_status` and each profile's `status`, `checked` and `matches` |
 | `list` | 0 `complete`, 3 `incomplete` | `profiles` and `rows` with each ID's `name` and `locations` grouped by profile |
 | `doctor` | 0 `clear`, 2 `review`, 3 `incomplete` | `profiles`, `warnings` and `duplicates` with `agent`, `name` and `paths` |

@@ -237,7 +237,38 @@ fn conflicts_explain_ambiguity_without_selecting_a_copy() {
         assert_eq!(row["targets"].as_array().unwrap().len(), 2);
         assert!(row.get("files").is_none());
     }
-    assert!(compare(&w, "claude-code", "codex", 2).contains("duplicate_source"));
+    let text = compare(&w, "claude-code", "codex", 2);
+    assert!(text.contains("duplicate_source"));
+    assert!(text.contains("priene doctor"));
+    assert!(!text.contains("--files"));
+}
+
+#[test]
+fn matching_by_id_and_folder_keeps_target_order_without_repeating_a_copy() {
+    let w = Workspace::isolated();
+    package(&w, "repo/.claude/skills", "review");
+    w.manifest(
+        "repo/.agents/skills/review",
+        b"---\nname: other\ndescription: Test.\n---\n",
+    );
+    w.manifest(
+        "repo/.agents/skills/second",
+        b"---\nname: review\ndescription: Test.\n---\n",
+    );
+    w.skill("home");
+    let doc = comparison(&w, &[], 2);
+    assert_eq!(
+        doc["rows"][0]["targets"],
+        serde_json::json!([
+            "repo:/.agents/skills/review",
+            "repo:/.agents/skills/second",
+            "user:/.agents/skills/review"
+        ])
+    );
+    assert_eq!(
+        doc["rows"][0]["reasons"],
+        serde_json::json!(["multiple_targets"])
+    );
 }
 
 #[test]

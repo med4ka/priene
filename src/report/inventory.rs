@@ -168,6 +168,90 @@ impl Survey {
 }
 
 impl Document {
+    /// Summarize local evidence for all built-in profiles without claiming activation.
+    ///
+    /// # Errors
+    ///
+    /// Returns a usage error when the working directory cannot be inspected.
+    pub fn quick(context: &Context<'_>) -> Result<Self, &'static str> {
+        let Survey {
+            profiles,
+            ids,
+            warnings,
+        } = Survey::collect(&Agent::ALL, context)?;
+        let mut detected = Vec::new();
+        let mut shared = std::collections::BTreeSet::new();
+        for profile in &profiles {
+            let mut native = false;
+            for root in &profile.checked {
+                if root.state != "read" {
+                    continue;
+                }
+                if root.path.ends_with("/.agents/skills") {
+                    shared.insert(&root.path);
+                } else if !root.path.ends_with("/.claude/skills") || profile.agent == "claude-code"
+                {
+                    // OpenCode and Copilot also search Claude's compatibility roots.
+                    native = true;
+                }
+            }
+            if native {
+                detected.push(profile.agent.clone());
+            }
+        }
+        let duplicate_groups = ids
+            .values()
+            .flat_map(|row| row.values())
+            .filter(|paths| paths.len() > 1)
+            .count();
+        let (status, exit_code, next_step) = if profiles.iter().any(|p| p.incomplete) {
+            ("incomplete", 3, retry(&warnings))
+        } else if duplicate_groups > 0 || !warnings.is_empty() {
+            (
+                "review",
+                2,
+                NextStep::new(
+                    "run_doctor",
+                    "Run priene doctor --all to inspect warnings and duplicate locations. Keep both copies.",
+                ),
+            )
+        } else if ids.is_empty() {
+            (
+                "empty",
+                0,
+                NextStep::new(
+                    "try_demo",
+                    "No skills found. Try priene demo or check the working directory.",
+                ),
+            )
+        } else {
+            (
+                "clear",
+                0,
+                NextStep::new(
+                    "list_skills",
+                    "Run priene list --all to see which profiles can find each skill.",
+                ),
+            )
+        };
+        Ok(Self {
+            schema_version: 1,
+            mode: "read_only",
+            status,
+            exit_code,
+            activation_checked: false,
+            limitations: limitations(true),
+            details: Details::Quick {
+                detected,
+                shared_roots: shared.len(),
+                skill_ids: ids.len(),
+                duplicate_groups,
+            },
+            warnings,
+            next_step,
+        })
+    }
+
     /// Group package locations by exact ID and profile in a read-only scan.
     ///
     /// # Errors

@@ -1,4 +1,7 @@
 mod demo;
+mod menu;
+
+use std::io::IsTerminal;
 
 use std::env;
 use std::ffi::{OsStr, OsString};
@@ -11,6 +14,8 @@ use priene::{Agent, Context};
 
 const USAGE: &str = "Usage:
   priene --version | -V
+  priene interactive    Open the menu (default in a terminal without arguments).
+  priene quick [--cwd DIR] [--format text|json]    Check all eight local profiles.
   priene demo    Run a sample preview in a temporary project (text only).
   priene setup  [--agent AGENT ... | --profile FILE ... | --all | --skills-dir DIR]
   priene list   [--agent AGENT ... | --profile FILE ... | --all | --skills-dir DIR]
@@ -167,7 +172,22 @@ fn positional(value: &OsString) -> bool {
 }
 
 fn run() -> Result<u8, &'static str> {
-    let mut args = env::args_os().skip(1).peekable();
+    let mut args: Vec<_> = env::args_os().skip(1).collect();
+    let terminal = std::io::stdin().is_terminal() && std::io::stdout().is_terminal();
+    if (args.is_empty() && terminal) || args.first().is_some_and(|a| a == "interactive") {
+        if args.len() > 1 {
+            return Err("The interactive menu takes no options.");
+        }
+        match menu::select() {
+            Ok(Some(selection)) => args = selection,
+            Ok(None) => return Ok(0),
+            Err(_) => {
+                eprintln!("Could not read or write the terminal menu.");
+                return Ok(70);
+            }
+        }
+    }
+    let mut args = args.into_iter().peekable();
     let command = args.next();
     let command = command
         .as_deref()
@@ -214,7 +234,7 @@ fn run() -> Result<u8, &'static str> {
             let name = args.next().ok_or("Missing skill name.")?;
             Some(name.into_string().map_err(|_| "Invalid skill name.")?)
         }
-        "setup" | "list" | "doctor" | "compare" | "migrate" | "backup" | "export" => None,
+        "quick" | "setup" | "list" | "doctor" | "compare" | "migrate" | "backup" | "export" => None,
         "verify" | "restore" | "check" | "diff" => {
             while let Some(file) = args.next_if(positional) {
                 files.push(PathBuf::from(file));
@@ -231,7 +251,7 @@ fn run() -> Result<u8, &'static str> {
         }
         _ => {
             return Err(
-                "Expected demo, setup, list, doctor, explain, compare, migrate, passport, backup, verify or restore.",
+                "Expected quick, demo, setup, list, doctor, explain, compare, migrate, passport, backup, verify or restore.",
             );
         }
     };
@@ -247,7 +267,9 @@ fn run() -> Result<u8, &'static str> {
     };
     let stdout = std::io::stdout().lock();
     let json = opts.json.unwrap_or(false);
-    let written = if matches!(command, "setup" | "list" | "doctor") {
+    let written = if command == "quick" {
+        Document::quick(&context)?.write(stdout, json)
+    } else if matches!(command, "setup" | "list" | "doctor") {
         let agents = if !opts.profiles.is_empty() {
             &opts.profiles
         } else if command == "setup" {
